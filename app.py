@@ -403,6 +403,7 @@ with st.expander('Methodology, assumptions and limitations',expanded=False):
     st.write('Market-data fields present:', ', '.join(pd.read_csv(BASE/'medivalue_market_data.csv',nrows=0).columns))
 
 
+
 # ==========================================
 # MEDIVALUE - EXPANDED COMPANY EXPLORER
 # ==========================================
@@ -417,6 +418,9 @@ database_path = Path(__file__).parent / "MediValue_Expanded_Company_Database.csv
 if database_path.exists():
 
     companies = pd.read_csv(database_path)
+
+    companies.columns = companies.columns.str.strip()
+
     companies = companies.dropna(subset=["Ticker"])
     companies = companies.drop_duplicates(subset=["Ticker"])
 
@@ -435,61 +439,21 @@ if database_path.exists():
 
     if search:
         matches = (
-            filtered["Company"].fillna("").str.contains(search, case=False)
-            | filtered["Ticker"].fillna("").str.contains(search, case=False)
-        )
-        filtered = filtered[matches]
-
-    st.dataframe(filtered, use_container_width=True, hide_index=True)
-
-    st.download_button(
-        "Download search results",
-        filtered.to_csv(index=False).encode("utf-8"),
-        "MediValue_Search_Results.csv",
-        "text/csv"
-    )
-
-else:
-    st.error(f"Database not found: {database_path}")
-
-
-    companies = companies.dropna(subset=["Ticker"])
-    companies = companies.drop_duplicates(subset=["Ticker"])
-
-    col1, col2, col3 = st.columns(3)
-
-    col1.metric("Companies", len(companies))
-    col2.metric(
-        "United States",
-        (companies["Region"] == "US").sum()
-    )
-    col3.metric(
-        "Canada",
-        (companies["Region"] == "CA").sum()
-    )
-
-    search = st.text_input(
-        "Search company name or ticker",
-        key="expanded_company_search"
-    )
-
-    filtered = companies.copy()
-
-    if search:
-        matches = (
             filtered["Company"].fillna("").str.contains(
-                search, case=False
+                search, case=False, regex=False
             )
             | filtered["Ticker"].fillna("").str.contains(
-                search, case=False
+                search, case=False, regex=False
             )
         )
         filtered = filtered[matches]
+
+    regions = sorted(companies["Region"].dropna().unique())
 
     selected_regions = st.multiselect(
         "Country",
-        options=sorted(companies["Region"].dropna().unique()),
-        default=sorted(companies["Region"].dropna().unique()),
+        options=regions,
+        default=regions,
         key="expanded_company_region"
     )
 

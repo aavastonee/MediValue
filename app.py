@@ -1486,3 +1486,23 @@ st.markdown("""
 
 </style>
 """, unsafe_allow_html=True)
+
+# MEDIVALUE - ICE GREY SIDEBAR HEADINGS
+
+st.markdown("""
+<style>
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] h4,
+[data-testid="stSidebar"] h5,
+[data-testid="stSidebar"] h6,
+[data-testid="stSidebar"] h1 span,
+[data-testid="stSidebar"] h2 span,
+[data-testid="stSidebar"] h3 span {
+    color: #E2E8F0 !important;
+}
+
+</style>
+""", unsafe_allow_html=True)

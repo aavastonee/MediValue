@@ -410,9 +410,21 @@ st.divider()
 st.header("Healthcare Company Explorer")
 
 try:
-    companies = pd.read_csv(
-        "MediValue_Expanded_Company_Database.csv"
+    from pathlib import Path
+
+# Locate the database beside app.py
+database_path = (
+    Path(__file__).parent /
+    "MediValue_Expanded_Company_Database.csv"
+)
+
+if database_path.exists():
+    companies = pd.read_csv(database_path)
+    st.success(
+        f"Successfully loaded {len(companies)} companies!"
     )
+else:
+    st.error(f"Database not found at: {database_path}")
 
     companies = companies.dropna(subset=["Ticker"])
     companies = companies.drop_duplicates(subset=["Ticker"])

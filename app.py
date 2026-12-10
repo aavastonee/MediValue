@@ -402,3 +402,80 @@ with st.expander('Methodology, assumptions and limitations',expanded=False):
 ''')
     st.write('Market-data fields present:', ', '.join(pd.read_csv(BASE/'medivalue_market_data.csv',nrows=0).columns))
 
+# ==========================================
+# MEDIVALUE - EXPANDED COMPANY EXPLORER
+# ==========================================
+
+st.divider()
+st.header("Healthcare Company Explorer")
+
+try:
+    companies = pd.read_csv(
+        "MediValue_Expanded_Company_Database.csv"
+    )
+
+    companies = companies.dropna(subset=["Ticker"])
+    companies = companies.drop_duplicates(subset=["Ticker"])
+
+    col1, col2, col3 = st.columns(3)
+
+    col1.metric("Companies", len(companies))
+    col2.metric(
+        "United States",
+        (companies["Region"] == "US").sum()
+    )
+    col3.metric(
+        "Canada",
+        (companies["Region"] == "CA").sum()
+    )
+
+    search = st.text_input(
+        "Search company name or ticker",
+        key="expanded_company_search"
+    )
+
+    filtered = companies.copy()
+
+    if search:
+        matches = (
+            filtered["Company"].fillna("").str.contains(
+                search, case=False
+            )
+            | filtered["Ticker"].fillna("").str.contains(
+                search, case=False
+            )
+        )
+        filtered = filtered[matches]
+
+    selected_regions = st.multiselect(
+        "Country",
+        options=sorted(companies["Region"].dropna().unique()),
+        default=sorted(companies["Region"].dropna().unique()),
+        key="expanded_company_region"
+    )
+
+    filtered = filtered[
+        filtered["Region"].isin(selected_regions)
+    ]
+
+    st.write(f"Found {len(filtered)} matching companies.")
+
+    st.dataframe(
+        filtered,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.download_button(
+        "Download search results",
+        filtered.to_csv(index=False).encode("utf-8"),
+        "MediValue_Search_Results.csv",
+        "text/csv"
+    )
+
+except FileNotFoundError:
+    st.error("Company database CSV could not be found.")
+
+except Exception as error:
+    st.error(f"Company Explorer error: {error}")
+

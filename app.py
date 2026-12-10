@@ -976,3 +976,60 @@ st.caption(
     "and selected scoring weights."
 )
 
+
+# Course-aligned supplemental research ratios (not part of existing risk score).
+st.divider()
+st.header('Advanced Financial Ratios')
+st.caption('Supplemental ACCT 3343 research indicators. These do not change the existing SELL-risk score.')
+
+def mv_safe_ratio(numerator, denominator):
+    n = pd.to_numeric(numerator, errors='coerce')
+    d = pd.to_numeric(denominator, errors='coerce')
+    return (n / d.where(d > 0)).replace([np.inf, -np.inf], np.nan)
+
+advanced = df.copy()
+advanced['Approximate enterprise value'] = advanced['Market_Cap'] + advanced['Total_Debt'] - advanced['Cash']
+ratio_specs = {
+    'Earnings yield': ('Net_Income', 'Market_Cap'),
+    'Enterprise yield': ('Operating_Income', 'Approximate enterprise value'),
+    'Free cash flow yield': ('Free_Cash_Flow', 'Approximate enterprise value'),
+    'ROA (opening assets)': ('Net_Income', 'Previous_Assets'),
+    'CFO / opening assets': ('Operating_Cash_Flow', 'Previous_Assets'),
+    'Liabilities / assets': ('Total_Liabilities', 'Total_Assets'),
+    'Operating margin': ('Operating_Income', 'Revenue'),
+    'ROE (ending equity)': ('Net_Income', 'Stockholders_Equity'),
+    'Revenue growth': ('Revenue', 'Previous_Revenue'),
+}
+for label, (numerator, denominator) in ratio_specs.items():
+    advanced[label] = mv_safe_ratio(advanced[numerator], advanced[denominator])
+advanced['Revenue growth'] -= 1
+advanced['Cash conversion'] = pd.to_numeric(advanced['Cash_Conversion'], errors='coerce').replace([np.inf, -np.inf], np.nan)
+ratio_names = list(ratio_specs) + ['Cash conversion']
+# Avoid implying currency consistency where financial statement currency is unverified.
+st.info('Valuation yields are indicative estimates using the stored market-cap snapshot and annual financial statements. Enterprise value approximates market cap + debt − cash; lease coverage, currency alignment and date alignment are not independently verified. These estimates are not point-in-time backtest inputs.')
+advanced = advanced[advanced['Industry'].isin(selected) & (advanced['Market_Cap'] >= min_cap * 1e6)].copy()
+if advanced.empty:
+    st.warning('No companies match the current industry and market-cap filters.')
+else:
+    ratio_choice = st.selectbox('Research indicator', ratio_names, key='mv_advanced_ratio')
+    direction = st.radio('Sort direction', ['Highest first', 'Lowest first'], horizontal=True, key='mv_advanced_sort')
+    query = st.text_input('Search advanced ratios by company or ticker', key='mv_advanced_search')
+    shown = advanced[advanced['Ticker'].astype(str).str.contains(query, case=False, regex=False) | advanced['Company'].astype(str).str.contains(query, case=False, regex=False)]
+    shown = shown.sort_values(ratio_choice, ascending=direction == 'Lowest first', na_position='last')
+    st.metric('Companies with available selected ratio', f'{shown[ratio_choice].notna().sum()} / {len(shown)}')
+    columns = ['Ticker', 'Company', 'Industry', 'Fiscal_End'] + ratio_names
+    formats = {name: '{:.2%}' for name in ratio_names}
+    formats['Cash conversion'] = '{:.2f}x'
+    formats['Fiscal_End'] = '{:%Y-%m-%d}'
+    st.dataframe(shown[columns].style.format(formats, na_rep='N/A'), use_container_width=True, hide_index=True)
+    st.download_button('Download advanced ratios CSV', shown[columns].to_csv(index=False), 'medivalue_advanced_ratios.csv', 'text/csv', key='mv_advanced_download')
+    coverage = pd.DataFrame({'Indicator': ratio_names, 'Available': [advanced[x].notna().sum() for x in ratio_names]})
+    coverage['Coverage'] = coverage['Available'] / len(advanced)
+    with st.expander('Ratio definitions and data coverage'):
+        st.dataframe(coverage.style.format({'Coverage': '{:.1%}'}), hide_index=True, use_container_width=True)
+        for label, (numerator, denominator) in ratio_specs.items():
+            formula = f'{numerator.replace("_", " ")} / {denominator.replace("_", " ")}'
+            if label == 'Revenue growth': formula += ' − 1'
+            st.write(f'**{label}:** {formula}')
+        st.write('**Cash conversion:** operating cash flow / net income, as stored in the original dataset.')
+        st.caption('Missing inputs and nonpositive denominators are shown as N/A. Operating income is used as an EBIT proxy. Gross-profit ratios, short-term accruals, SNOA, ROC volatility and full distress models require additional inputs or verified definitions.')

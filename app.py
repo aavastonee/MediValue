@@ -1033,3 +1033,236 @@ else:
             st.write(f'**{label}:** {formula}')
         st.write('**Cash conversion:** operating cash flow / net income, as stored in the original dataset.')
         st.caption('Missing inputs and nonpositive denominators are shown as N/A. Operating income is used as an EBIT proxy. Gross-profit ratios, short-term accruals, SNOA, ROC volatility and full distress models require additional inputs or verified definitions.')
+
+# ============================================================
+# MEDIVALUE — ADVANCED MULTI-FACTOR SCREENER
+# ============================================================
+
+st.divider()
+st.header("Advanced Multi-Factor Screener")
+
+st.caption(
+    "Screen healthcare companies using customizable "
+    "valuation, profitability and financial risk criteria."
+)
+
+screen = advanced.copy()
+
+filter_options = {
+    "P/E Ratio": "PE_Ratio",
+    "Price to Book": "Price_to_Book",
+    "EV/EBITDA": "EV_to_EBITDA",
+    "Return on Assets": "ROA",
+    "Debt to Assets": "Debt_to_Assets",
+    "Asset Growth": "Asset_Growth",
+    "Accruals": "Accruals",
+    "Earnings Yield": "Earnings yield",
+    "Enterprise Yield": "Enterprise yield",
+    "Free Cash Flow Yield": "Free cash flow yield",
+    "Operating Margin": "Operating margin",
+    "Return on Equity": "ROE (ending equity)",
+    "Revenue Growth": "Revenue growth",
+    "Cash Conversion": "Cash conversion",
+    "Liabilities to Assets": "Liabilities / assets",
+    "Cash Flow to Opening Assets": "CFO / opening assets",
+    "SELL Risk Score": "SELL_Risk_Score"
+}
+
+filter_options = {
+    label: column
+    for label, column in filter_options.items()
+    if column in screen.columns
+}
+
+chosen_filters = st.multiselect(
+    "Select financial screening criteria",
+    list(filter_options.keys()),
+    key="mv_multifactor_filters"
+)
+
+with st.expander("Customize screening thresholds", expanded=True):
+
+    for label in chosen_filters:
+
+        column = filter_options[label]
+
+        values = pd.to_numeric(
+            screen[column], errors="coerce"
+        ).replace([np.inf, -np.inf], np.nan)
+
+        valid = values.dropna()
+
+        if valid.empty:
+            st.warning(f"No available data for {label}.")
+            screen = screen.iloc[0:0]
+            continue
+
+        left, right = st.columns(2)
+
+        with left:
+            operator = st.selectbox(
+                f"{label} condition",
+                ["Greater than or equal to",
+                 "Less than or equal to"],
+                key=f"mv_operator_{column}"
+            )
+
+        with right:
+            threshold = st.number_input(
+                f"{label} threshold",
+                value=float(valid.median()),
+                format="%.4f",
+                key=f"mv_threshold_{column}"
+            )
+
+        if operator == "Greater than or equal to":
+            screen = screen[values >= threshold]
+        else:
+            screen = screen[values <= threshold]
+
+    st.caption(
+        "Percentage ratios are entered as decimals: "
+        "0.10 represents 10%. Missing values are excluded "
+        "when a filter is applied."
+    )
+
+c1, c2 = st.columns(2)
+
+with c1:
+    positive_earnings = st.checkbox(
+        "Require positive net income",
+        key="mv_positive_earnings"
+    )
+
+    positive_fcf = st.checkbox(
+        "Require positive free cash flow",
+        key="mv_positive_fcf"
+    )
+
+with c2:
+    complete_score = st.checkbox(
+        "Require complete risk score",
+        key="mv_complete_score"
+    )
+
+    negative_earnings = st.checkbox(
+        "Show loss-making companies only",
+        key="mv_negative_earnings"
+    )
+
+if positive_earnings:
+    screen = screen[screen["Net_Income"] > 0]
+
+if positive_fcf:
+    screen = screen[screen["Free_Cash_Flow"] > 0]
+
+if complete_score:
+    screen = screen[screen["Eligible"]]
+
+if negative_earnings:
+    screen = screen[screen["Net_Income"] < 0]
+
+st.divider()
+
+a, b, c = st.columns(3)
+
+a.metric("Screening Universe", len(advanced))
+b.metric("Matching Companies", len(screen))
+c.metric("Active Ratio Filters", len(chosen_filters))
+
+if screen.empty:
+
+    st.warning(
+        "No companies match the selected criteria. "
+        "Adjust your screening thresholds."
+    )
+
+else:
+
+    sort_label = st.selectbox(
+        "Rank results by",
+        list(filter_options.keys()),
+        key="mv_screen_sort"
+    )
+
+    sort_direction = st.radio(
+        "Ranking direction",
+        ["Highest first", "Lowest first"],
+        horizontal=True,
+        key="mv_screen_direction"
+    )
+
+    sort_column = filter_options[sort_label]
+
+    screen = screen.sort_values(
+        sort_column,
+        ascending=(sort_direction == "Lowest first"),
+        na_position="last"
+    )
+
+    display_columns = list(dict.fromkeys(
+        ["Ticker", "Company", "Industry", "SELL_Risk_Score"]
+        + [filter_options[x] for x in chosen_filters]
+        + [sort_column]
+    ))
+
+    st.dataframe(
+        screen[display_columns],
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.download_button(
+        "Download Screening Results",
+        screen.to_csv(index=False),
+        "medivalue_screening_results.csv",
+        "text/csv",
+        key="mv_multifactor_download"
+    )
+
+    st.subheader("Financial Factor Comparison")
+
+    plot_data = screen[
+        ["Ticker", "Company", sort_column]
+    ].dropna().head(15)
+
+    if not plot_data.empty:
+
+        chart = alt.Chart(plot_data).mark_bar(
+            color="#527D80",
+            cornerRadiusEnd=4
+        ).encode(
+            x=alt.X(
+                f"{sort_column}:Q",
+                title=sort_label
+            ),
+            y=alt.Y(
+                "Ticker:N",
+                sort=(
+                    "-x" if sort_direction == "Highest first"
+                    else "x"
+                ),
+                title="Company"
+            ),
+            tooltip=[
+                "Ticker:N",
+                "Company:N",
+                alt.Tooltip(
+                    f"{sort_column}:Q",
+                    format=".4f"
+                )
+            ]
+        ).properties(
+            height=420,
+            title=f"Screening Results — {sort_label}"
+        )
+
+        st.altair_chart(
+            mv_chart(chart),
+            use_container_width=True
+        )
+
+    st.caption(
+        "Results reflect the selected financial criteria, "
+        "not a forecast of future stock performance."
+    )

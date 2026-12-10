@@ -478,8 +478,3 @@ if database_path.exists():
 
 else:
     st.error(f"Database not found: {database_path}")
-st.error(f"Database not found: {database_path}")
-    st.write([p.name for p in Path(__file__).parent.iterdir()])
-else:
-    st.error(f"Database not found: {database_path}")
-    st.write([p.name for p in Path(__file__).parent.iterdir()])

@@ -1,25 +1,18 @@
 
 [theme]
 
+
 [theme]
 base = "light"
-primaryColor = "#457B83"
-backgroundColor = "#FFFFFF"
-secondaryBackgroundColor = "#F8FAFC"
-textColor = "#0F172A"
+primaryColor = "#527D80"
+backgroundColor = "#EDF2F6"
+secondaryBackgroundColor = "#DDE5EC"
+textColor = "#243746"
 font = "sans serif"
 chartCategoricalColors = [
-    "#457B83",
-    "#94A3B8",
-    "#334155",
-    "#A8C5C8",
-    "#64748B",
-    "#CBD5E1"
-]
-chartSequentialColors = [
-    "#EAF2F3",
-    "#C5DADC",
-    "#91B5BA",
-    "#457B83",
-    "#294E54"
+    "#527D80",
+    "#8299AD",
+    "#34495E",
+    "#A8BFC4",
+    "#64748B"
 ]

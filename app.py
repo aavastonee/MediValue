@@ -512,9 +512,5 @@ else:
         "text/csv"
     )
 
-except FileNotFoundError:
-    st.error("Company database CSV could not be found.")
-
-except Exception as error:
-    st.error(f"Company Explorer error: {error}")
-
+else:
+    st.error(f"Database not found: {database_path}")

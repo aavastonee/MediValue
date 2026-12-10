@@ -1286,3 +1286,154 @@ hr {
 
 </style>
 """, unsafe_allow_html=True)
+
+# ==========================================
+# MEDIVALUE - PREMIUM CASH FLOW CHART
+# ==========================================
+
+import altair as alt
+import pandas as pd
+
+if not hasattr(st, "_mv_cashflow_original"):
+    st._mv_cashflow_original = st.line_chart
+
+
+def mv_premium_line_chart(*args, **kwargs):
+
+    data = args[0] if args else kwargs.get("data")
+
+    financial_columns = [
+        "Free_Cash_Flow",
+        "Net_Income",
+        "Operating_Cash_Flow"
+    ]
+
+    if isinstance(data, pd.DataFrame):
+
+        available = [
+            col for col in financial_columns
+            if col in data.columns
+        ]
+
+        if len(available) >= 2:
+
+            chart_data = data[available].copy()
+            chart_data = chart_data.reset_index()
+
+            date_column = chart_data.columns[0]
+
+            chart_data[date_column] = pd.to_datetime(
+                chart_data[date_column],
+                errors="coerce"
+            )
+
+            chart_data = chart_data.dropna(
+                subset=[date_column]
+            )
+
+            if not chart_data.empty:
+
+                chart_data["Fiscal Year"] = (
+                    chart_data[date_column]
+                    .dt.year.astype(str)
+                )
+
+                chart_data = chart_data.rename(
+                    columns={
+                        "Free_Cash_Flow": "Free cash flow",
+                        "Net_Income": "Net income",
+                        "Operating_Cash_Flow": "Operating cash flow"
+                    }
+                )
+
+                chart_data = chart_data.melt(
+                    id_vars=["Fiscal Year"],
+                    value_vars=[
+                        col.replace("_", " ").capitalize()
+                        for col in available
+                    ],
+                    var_name="Financial Metric",
+                    value_name="Amount"
+                )
+
+                chart_data["Amount"] = pd.to_numeric(
+                    chart_data["Amount"],
+                    errors="coerce"
+                )
+
+                chart = alt.Chart(chart_data).mark_line(
+                    strokeWidth=2.5,
+                    point=alt.OverlayMarkDef(
+                        filled=True,
+                        size=55
+                    )
+                ).encode(
+
+                    x=alt.X(
+                        "Fiscal Year:O",
+                        title=None,
+                        axis=alt.Axis(labelAngle=0)
+                    ),
+
+                    y=alt.Y(
+                        "Amount:Q",
+                        title="Financial amount",
+                        axis=alt.Axis(format="~s")
+                    ),
+
+                    color=alt.Color(
+                        "Financial Metric:N",
+                        scale=alt.Scale(
+                            domain=[
+                                "Free cash flow",
+                                "Net income",
+                                "Operating cash flow"
+                            ],
+                            range=[
+                                "#17365D",
+                                "#7695B5",
+                                "#B99455"
+                            ]
+                        ),
+                        legend=alt.Legend(
+                            title=None,
+                            orient="bottom"
+                        )
+                    ),
+
+                    tooltip=[
+                        "Fiscal Year",
+                        "Financial Metric",
+                        alt.Tooltip(
+                            "Amount:Q",
+                            format=",.0f"
+                        )
+                    ]
+
+                ).properties(
+                    height=280
+                ).configure_view(
+                    stroke=None
+                ).configure_axis(
+                    gridColor="#E8EDF3",
+                    labelColor="#64748B",
+                    labelFontSize=12,
+                    titleFontSize=12,
+                    domain=False
+                ).configure_legend(
+                    labelFontSize=12
+                )
+
+                return st.altair_chart(
+                    chart,
+                    use_container_width=True,
+                    theme=None
+                )
+
+    return st._mv_cashflow_original(
+        *args,
+        **kwargs
+    )
+
+
+st.line_chart = mv_premium_line_chart

@@ -999,3 +999,290 @@ st.caption(
     "Industry statistics reflect the current dataset "
     "and selected scoring weights."
 )
+
+# ==========================================
+# MEDIVALUE - GLOBAL PREMIUM DESIGN
+# ==========================================
+
+import altair as alt
+import inspect
+
+# Professional colour palette
+MV_NAVY = "#17365D"
+MV_BLUE = "#7695B5"
+MV_GOLD = "#B99455"
+MV_GREY = "#A0AEC0"
+MV_TEAL = "#527D80"
+
+MV_PALETTE = [
+    MV_NAVY,
+    MV_BLUE,
+    MV_GOLD,
+    MV_GREY,
+    MV_TEAL
+]
+
+# Global Altair chart theme
+def medivalue_chart_theme():
+    return {
+        "config": {
+            "background": "#FFFFFF",
+            "font": "Arial",
+            "view": {
+                "stroke": None
+            },
+            "axis": {
+                "labelColor": "#64748B",
+                "titleColor": "#334155",
+                "labelFontSize": 11,
+                "titleFontSize": 12,
+                "labelAngle": 0,
+                "gridColor": "#E8EDF3",
+                "gridOpacity": 0.8,
+                "domain": False,
+                "tickColor": "#CBD5E1"
+            },
+            "legend": {
+                "labelFontSize": 11,
+                "labelColor": "#475569",
+                "titleColor": "#17365D",
+                "orient": "bottom",
+                "symbolSize": 80
+            },
+            "title": {
+                "fontSize": 15,
+                "color": "#17365D",
+                "anchor": "start"
+            },
+            "range": {
+                "category": MV_PALETTE
+            },
+            "bar": {
+                "cornerRadiusEnd": 4
+            },
+            "line": {
+                "strokeWidth": 2.5
+            },
+            "point": {
+                "size": 35,
+                "opacity": 0.55,
+                "filled": True
+            }
+        }
+    }
+
+alt.themes.register(
+    "medivalue_premium",
+    medivalue_chart_theme
+)
+
+alt.themes.enable("medivalue_premium")
+
+
+# ==========================================
+# AUTOMATIC CHART STYLING
+# ==========================================
+
+# Preserve original Streamlit chart functions
+if not hasattr(st, "_mv_original_bar_chart"):
+    st._mv_original_bar_chart = st.bar_chart
+    st._mv_original_line_chart = st.line_chart
+    st._mv_original_scatter_chart = st.scatter_chart
+
+
+def mv_chart_options(original, args, kwargs, options):
+
+    signature = inspect.signature(original)
+    supplied = signature.bind_partial(*args, **kwargs)
+
+    for key, value in options.items():
+        if key in signature.parameters:
+            if key not in supplied.arguments:
+                kwargs[key] = value
+
+    return kwargs
+
+
+# Redesigned bar charts
+def mv_bar_chart(*args, **kwargs):
+
+    data = args[0] if args else kwargs.get("data")
+
+    # Special horizontal data coverage chart
+    if (
+        isinstance(data, pd.DataFrame)
+        and "Coverage (%)" in data.columns
+        and len(data.columns) == 1
+    ):
+
+        coverage = data.reset_index()
+        category = coverage.columns[0]
+
+        chart = alt.Chart(coverage).mark_bar(
+            size=17,
+            cornerRadiusEnd=4
+        ).encode(
+            x=alt.X(
+                "Coverage (%):Q",
+                title="Data Coverage (%)",
+                scale=alt.Scale(domain=[0, 100])
+            ),
+            y=alt.Y(
+                field=category,
+                type="nominal",
+                sort="-x",
+                title=None
+            ),
+            color=alt.condition(
+                alt.datum["Coverage (%)"] < 50,
+                alt.value(MV_GOLD),
+                alt.value(MV_NAVY)
+            ),
+            tooltip=[
+                alt.Tooltip(
+                    field=category,
+                    type="nominal"
+                ),
+                alt.Tooltip(
+                    "Coverage (%):Q",
+                    format=".1f"
+                )
+            ]
+        ).properties(height=320)
+
+        return st.altair_chart(
+            chart,
+            use_container_width=True,
+            theme=None
+        )
+
+    kwargs = mv_chart_options(
+        st._mv_original_bar_chart,
+        args,
+        kwargs,
+        {
+            "height": 300,
+            "stack": False
+        }
+    )
+
+    return st._mv_original_bar_chart(
+        *args,
+        **kwargs
+    )
+
+
+# Redesigned line charts
+def mv_line_chart(*args, **kwargs):
+
+    kwargs = mv_chart_options(
+        st._mv_original_line_chart,
+        args,
+        kwargs,
+        {"height": 300}
+    )
+
+    return st._mv_original_line_chart(
+        *args,
+        **kwargs
+    )
+
+
+# Redesigned scatter plots
+def mv_scatter_chart(*args, **kwargs):
+
+    kwargs = mv_chart_options(
+        st._mv_original_scatter_chart,
+        args,
+        kwargs,
+        {
+            "height": 320,
+            "size": 35
+        }
+    )
+
+    return st._mv_original_scatter_chart(
+        *args,
+        **kwargs
+    )
+
+
+st.bar_chart = mv_bar_chart
+st.line_chart = mv_line_chart
+st.scatter_chart = mv_scatter_chart
+
+
+# ==========================================
+# GLOBAL WEBSITE APPEARANCE
+# ==========================================
+
+st.markdown("""
+<style>
+
+.stApp {
+    background-color: #F5F7FA;
+}
+
+.block-container {
+    max-width: 1300px;
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+}
+
+h1 {
+    color: #17365D !important;
+    font-size: 2.2rem !important;
+    letter-spacing: -1px;
+}
+
+h2 {
+    color: #17365D !important;
+    font-size: 1.5rem !important;
+    font-weight: 650 !important;
+}
+
+h3 {
+    color: #334155 !important;
+    font-size: 1.1rem !important;
+}
+
+[data-testid="stMetric"] {
+    background: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 16px 20px;
+    box-shadow: none;
+}
+
+[data-testid="stMetricValue"] {
+    color: #17365D;
+    font-size: 1.9rem !important;
+    font-weight: 650;
+}
+
+[data-testid="stMetricLabel"] {
+    font-size: 0.85rem !important;
+}
+
+[data-testid="stVegaLiteChart"] {
+    background-color: #FFFFFF;
+    border: 1px solid #E2E8F0;
+    border-radius: 10px;
+    padding: 16px;
+}
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #E2E8F0;
+    border-radius: 8px;
+}
+
+[data-testid="stAlert"] {
+    border-radius: 8px;
+}
+
+hr {
+    border-color: #E2E8F0;
+}
+
+</style>
+""", unsafe_allow_html=True)

@@ -916,3 +916,47 @@ st.info(
     "Data coverage measures the availability of "
     "financial information, not its accuracy."
 )
+
+# ==========================================
+# MEDIVALUE - HEALTHCARE INDUSTRY ANALYSIS
+# ==========================================
+
+st.divider()
+st.header("Healthcare Industry Overview")
+
+industry_summary = df.groupby("Industry").agg(
+    Companies=("Ticker", "nunique"),
+    Median_Risk_Score=("SELL_Risk_Score", "median"),
+    Median_ROA=("ROA", "median"),
+    Median_Debt_to_Assets=("Debt_to_Assets", "median"),
+    Median_Market_Cap=("Market_Cap", "median")
+).reset_index()
+
+industry_summary = industry_summary.sort_values(
+    "Companies",
+    ascending=False
+)
+
+st.subheader("Company Distribution by Industry")
+
+st.bar_chart(
+    industry_summary.set_index("Industry")["Companies"]
+)
+
+st.subheader("Industry Financial Characteristics")
+
+st.dataframe(
+    industry_summary.style.format({
+        "Median_Risk_Score": "{:.1f}",
+        "Median_ROA": "{:.2%}",
+        "Median_Debt_to_Assets": "{:.2%}",
+        "Median_Market_Cap": "${:,.0f}"
+    }, na_rep="N/A"),
+    use_container_width=True,
+    hide_index=True
+)
+
+st.caption(
+    "Industry statistics reflect the current dataset "
+    "and selected scoring weights."
+)

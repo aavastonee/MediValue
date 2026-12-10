@@ -898,11 +898,50 @@ if not quality_table.empty:
         int(df["Eligible"].sum())
     )
 
-    st.bar_chart(
-        quality_table.set_index("Financial Metric")[
-            "Coverage (%)"
+    
+    import altair as alt
+
+    coverage_chart = alt.Chart(quality_table).mark_bar(
+        cornerRadiusEnd=5,
+        size=18
+    ).encode(
+        x=alt.X(
+            "Coverage (%):Q",
+            title="Data Coverage (%)",
+            scale=alt.Scale(domain=[0, 100])
+        ),
+        y=alt.Y(
+            "Financial Metric:N",
+            sort="-x",
+            title=None
+        ),
+        color=alt.condition(
+            alt.datum["Coverage (%)"] < 50,
+            alt.value("#B99455"),
+            alt.value("#284B70")
+        ),
+        tooltip=[
+            "Financial Metric",
+            alt.Tooltip("Coverage (%):Q", format=".1f"),
+            "Available Records",
+            "Missing Records"
         ]
+    ).properties(
+        height=320
+    ).configure_view(
+        stroke=None
+    ).configure_axis(
+        labelFontSize=12,
+        titleFontSize=12,
+        gridColor="#E9EDF3",
+        domain=False
     )
+
+    st.altair_chart(
+        coverage_chart,
+        use_container_width=True
+    )
+
 
     st.dataframe(
         quality_table.style.format({

@@ -1,18 +1,7 @@
-
-[theme]
-
-
 [theme]
 base = "light"
-primaryColor = "#527D80"
-backgroundColor = "#EDF2F6"
-secondaryBackgroundColor = "#DDE5EC"
-textColor = "#243746"
+primaryColor = "#416F76"
+backgroundColor = "#E5EDF3"
+secondaryBackgroundColor = "#CBD9E2"
+textColor = "#233F58"
 font = "sans serif"
-chartCategoricalColors = [
-    "#527D80",
-    "#8299AD",
-    "#34495E",
-    "#A8BFC4",
-    "#64748B"
-]

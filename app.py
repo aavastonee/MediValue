@@ -784,3 +784,55 @@ h1, h2, h3 {
 
 </style>
 """, unsafe_allow_html=True)
+
+# ==========================================
+# MEDIVALUE - RESEARCH PLATFORM OVERVIEW
+# ==========================================
+
+st.sidebar.divider()
+st.sidebar.header("Platform Overview")
+
+st.sidebar.metric(
+    "Financial Screening Universe",
+    df["Ticker"].nunique()
+)
+
+st.sidebar.metric(
+    "Historical Financial Records",
+    len(hist)
+)
+
+directory_file = BASE / "MediValue_Expanded_Company_Database.csv"
+
+if directory_file.exists():
+    directory_data = pd.read_csv(directory_file)
+
+    st.sidebar.metric(
+        "Company Directory",
+        directory_data["Ticker"].nunique()
+    )
+
+backtest_file = BASE / "medivalue_expanded_backtest.csv"
+
+if backtest_file.exists():
+    backtest_data = pd.read_csv(backtest_file)
+
+    st.sidebar.metric(
+        "Backtested Companies",
+        backtest_data["Ticker"].nunique()
+    )
+
+    st.sidebar.metric(
+        "Backtesting Observations",
+        len(backtest_data)
+    )
+
+st.sidebar.divider()
+
+st.sidebar.caption(
+    "MediValue | Quantitative Healthcare Equity Research"
+)
+
+st.sidebar.caption(
+    "Designed for educational financial research."
+)

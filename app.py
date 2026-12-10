@@ -1506,3 +1506,130 @@ st.markdown("""
 
 </style>
 """, unsafe_allow_html=True)
+
+# ==========================================
+# MEDIVALUE - COMPLETE SIDEBAR REDESIGN
+# ==========================================
+
+st.markdown("""
+<style>
+
+/* Ice-grey sidebar background */
+
+section[data-testid="stSidebar"],
+section[data-testid="stSidebar"] > div,
+[data-testid="stSidebarContent"] {
+    background-color: #F8FAFC !important;
+    color: #334155 !important;
+}
+
+/* Sidebar border */
+
+section[data-testid="stSidebar"] {
+    border-right: 1px solid #E2E8F0 !important;
+}
+
+/* Headings */
+
+section[data-testid="stSidebar"] h1,
+section[data-testid="stSidebar"] h2,
+section[data-testid="stSidebar"] h3,
+section[data-testid="stSidebar"] h4,
+section[data-testid="stSidebar"] h1 span,
+section[data-testid="stSidebar"] h2 span,
+section[data-testid="stSidebar"] h3 span {
+    color: #334155 !important;
+    font-weight: 600 !important;
+}
+
+/* Readable labels */
+
+section[data-testid="stSidebar"] p,
+section[data-testid="stSidebar"] label,
+section[data-testid="stSidebar"] label p,
+section[data-testid="stSidebar"] span {
+    color: #475569 !important;
+}
+
+/* Replace red industry selection tags */
+
+section[data-testid="stSidebar"] [data-baseweb="tag"] {
+    background-color: #E3EBED !important;
+    border: 1px solid #D1DFE2 !important;
+    border-radius: 5px !important;
+}
+
+section[data-testid="stSidebar"] [data-baseweb="tag"] span {
+    color: #365F66 !important;
+    font-weight: 500 !important;
+}
+
+section[data-testid="stSidebar"] [data-baseweb="tag"] svg {
+    fill: #365F66 !important;
+    color: #365F66 !important;
+}
+
+/* Input boxes */
+
+section[data-testid="stSidebar"] [data-baseweb="select"] > div,
+section[data-testid="stSidebar"] [data-baseweb="input"],
+section[data-testid="stSidebar"] input {
+    background-color: #FFFFFF !important;
+    color: #334155 !important;
+    border-radius: 6px !important;
+}
+
+/* Slider handles */
+
+section[data-testid="stSidebar"] [role="slider"] {
+    background-color: #457B83 !important;
+    border-color: #457B83 !important;
+    box-shadow: none !important;
+}
+
+/* Slider values */
+
+section[data-testid="stSidebar"] 
+[data-testid="stSlider"] 
+[data-testid="stThumbValue"] {
+    color: #457B83 !important;
+}
+
+/* Checkboxes */
+
+section[data-testid="stSidebar"] 
+[data-baseweb="checkbox"] 
+input:checked + div {
+    background-color: #457B83 !important;
+    border-color: #457B83 !important;
+}
+
+/* Sidebar metric cards */
+
+section[data-testid="stSidebar"] 
+[data-testid="stMetric"] {
+    background-color: #FFFFFF !important;
+    border: 1px solid #E2E8F0 !important;
+    border-radius: 6px !important;
+    box-shadow: none !important;
+}
+
+section[data-testid="stSidebar"] 
+[data-testid="stMetricValue"] {
+    color: #334155 !important;
+}
+
+/* Remove bright decorative header line */
+
+[data-testid="stDecoration"] {
+    background: #457B83 !important;
+}
+
+/* Sidebar separators */
+
+section[data-testid="stSidebar"] hr {
+    border-color: #E2E8F0 !important;
+}
+
+</style>
+""", unsafe_allow_html=True)

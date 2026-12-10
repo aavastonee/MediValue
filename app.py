@@ -1437,3 +1437,52 @@ def mv_premium_line_chart(*args, **kwargs):
 
 
 st.line_chart = mv_premium_line_chart
+
+# ==========================================
+# MEDIVALUE - SIDEBAR TEXT COLOUR FIX
+# ==========================================
+
+st.markdown("""
+<style>
+
+/* Sidebar headings and subtitles */
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] h4,
+[data-testid="stSidebar"] h5,
+[data-testid="stSidebar"] h6 {
+    color: #64748B !important;
+    font-weight: 600 !important;
+}
+
+/* Sidebar control labels */
+
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] label p,
+[data-testid="stSidebar"] label span {
+    color: #64748B !important;
+}
+
+/* Sidebar descriptions and captions */
+
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+    color: #64748B !important;
+}
+
+/* Sidebar metric labels */
+
+[data-testid="stSidebar"] [data-testid="stMetricLabel"] {
+    color: #64748B !important;
+}
+
+/* Maintain readable metric values */
+
+[data-testid="stSidebar"] [data-testid="stMetricValue"] {
+    color: #334155 !important;
+}
+
+</style>
+""", unsafe_allow_html=True)

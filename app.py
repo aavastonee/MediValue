@@ -718,3 +718,69 @@ else:
     st.info(
         "Historical backtesting data is not available."
     )
+
+# ==========================================
+# MEDIVALUE - PROFESSIONAL WEBSITE STYLING
+# ==========================================
+
+st.markdown("""
+<style>
+
+.stApp {
+    background-color: #F5F7FA;
+    color: #172B4D;
+}
+
+[data-testid="stSidebar"] {
+    background-color: #10243D;
+}
+
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] label {
+    color: #FFFFFF;
+}
+
+[data-testid="stMetric"] {
+    background-color: #FFFFFF;
+    border: 1px solid #DCE3EC;
+    padding: 20px;
+    border-radius: 12px;
+    box-shadow: 0 3px 10px rgba(0,0,0,0.04);
+}
+
+[data-testid="stMetricValue"] {
+    color: #17365D;
+    font-weight: 700;
+}
+
+h1, h2, h3 {
+    color: #17365D;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+}
+
+[data-testid="stDataFrame"] {
+    border: 1px solid #DCE3EC;
+    border-radius: 10px;
+}
+
+.stDownloadButton button,
+.stButton button {
+    background-color: #17365D;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    font-weight: 600;
+}
+
+.block-container {
+    padding-top: 2rem;
+    padding-bottom: 3rem;
+    max-width: 1500px;
+}
+
+</style>
+""", unsafe_allow_html=True)

@@ -836,3 +836,83 @@ st.sidebar.caption(
 st.sidebar.caption(
     "Designed for educational financial research."
 )
+
+# ==========================================
+# MEDIVALUE - DATA QUALITY DASHBOARD
+# ==========================================
+
+st.divider()
+st.header("Financial Data Quality")
+
+st.caption(
+    "Evaluate the completeness and coverage "
+    "of MediValue's financial datasets."
+)
+
+quality_metrics = [
+    "PE_Ratio",
+    "Price_to_Book",
+    "EV_to_EBITDA",
+    "Accruals",
+    "ROA",
+    "Debt_to_Assets",
+    "Free_Cash_Flow",
+    "Market_Cap",
+    "Net_Income",
+    "Asset_Growth"
+]
+
+quality_results = []
+
+for metric in quality_metrics:
+
+    if metric in df.columns:
+
+        valid = df[metric].notna().sum()
+
+        quality_results.append({
+            "Financial Metric": metric.replace("_", " "),
+            "Available Records": valid,
+            "Missing Records": len(df) - valid,
+            "Coverage (%)": valid / len(df) * 100
+        })
+
+quality_table = pd.DataFrame(quality_results)
+
+if not quality_table.empty:
+
+    q1, q2, q3 = st.columns(3)
+
+    q1.metric(
+        "Average Data Coverage",
+        f"{quality_table['Coverage (%)'].mean():.1f}%"
+    )
+
+    q2.metric(
+        "Financial Metrics Tracked",
+        len(quality_table)
+    )
+
+    q3.metric(
+        "Fully Scorable Companies",
+        int(df["Eligible"].sum())
+    )
+
+    st.bar_chart(
+        quality_table.set_index("Financial Metric")[
+            "Coverage (%)"
+        ]
+    )
+
+    st.dataframe(
+        quality_table.style.format({
+            "Coverage (%)": "{:.1f}%"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
+
+st.info(
+    "Data coverage measures the availability of "
+    "financial information, not its accuracy."
+)

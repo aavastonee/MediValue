@@ -478,3 +478,243 @@ if database_path.exists():
 
 else:
     st.error(f"Database not found: {database_path}")
+
+
+
+# ==========================================
+# MEDIVALUE - HISTORICAL BACKTESTING
+# ==========================================
+
+st.divider()
+st.header("Historical Backtesting & Model Validation")
+
+st.caption(
+    "Explore the relationship between historical "
+    "financial risk scores and subsequent stock returns."
+)
+
+backtest_path = BASE / "medivalue_expanded_backtest.csv"
+
+if backtest_path.exists():
+
+    bt = pd.read_csv(backtest_path)
+
+    st.subheader("Backtesting Controls")
+
+    holding_period = st.radio(
+        "Select holding period",
+        [3, 6, 12],
+        index=1,
+        horizontal=True,
+        format_func=lambda x: f"{x} months",
+        key="bt_holding_period"
+    )
+
+    benchmark = st.selectbox(
+        "Select benchmark",
+        ["XLV", "SPY"],
+        key="bt_benchmark"
+    )
+
+    bt_view = bt[
+        bt["Holding_Period"] == holding_period
+    ].copy()
+
+    benchmark_col = f"{benchmark}_Return"
+    excess_col = f"Excess_Return_{benchmark}"
+
+    a, b, c, d = st.columns(4)
+
+    a.metric(
+        "Companies Tested",
+        bt_view["Ticker"].nunique()
+    )
+
+    b.metric(
+        "Historical Observations",
+        len(bt_view)
+    )
+
+    c.metric(
+        "Average Return",
+        f"{bt_view['Future_Return'].mean():.2%}"
+    )
+
+    d.metric(
+        "Median Return",
+        f"{bt_view['Future_Return'].median():.2%}"
+    )
+
+    st.subheader("Historical Performance by Risk Group")
+
+    risk_summary = bt_view.groupby(
+        "Risk_Group"
+    ).agg(
+        Observations=("Ticker", "count"),
+        Companies=("Ticker", "nunique"),
+        Average_Return=("Future_Return", "mean"),
+        Median_Return=("Future_Return", "median"),
+        Benchmark_Return=(benchmark_col, "mean"),
+        Excess_Return=(excess_col, "mean"),
+        Return_Dispersion=("Future_Return", "std")
+    )
+
+    risk_summary = risk_summary.reindex(
+        ["Lower Risk", "Moderate Risk", "High Risk"]
+    )
+
+    chart_data = risk_summary[
+        [
+            "Average_Return",
+            "Median_Return",
+            "Benchmark_Return"
+        ]
+    ].mul(100)
+
+    chart_data.columns = [
+        "Average Return (%)",
+        "Median Return (%)",
+        f"{benchmark} Return (%)"
+    ]
+
+    st.bar_chart(chart_data)
+
+    st.dataframe(
+        risk_summary.style.format({
+            "Observations": "{:.0f}",
+            "Companies": "{:.0f}",
+            "Average_Return": "{:.2%}",
+            "Median_Return": "{:.2%}",
+            "Benchmark_Return": "{:.2%}",
+            "Excess_Return": "{:.2%}",
+            "Return_Dispersion": "{:.2%}"
+        }, na_rep="N/A"),
+        use_container_width=True
+    )
+
+    st.subheader("Predictive Relationship")
+
+    correlation = bt_view[
+        ["Risk_Score", excess_col]
+    ].corr(method="spearman").iloc[0, 1]
+
+    st.metric(
+        "Spearman Rank Correlation",
+        f"{correlation:.3f}"
+    )
+
+    st.scatter_chart(
+        bt_view,
+        x="Risk_Score",
+        y=excess_col,
+        color="Risk_Group"
+    )
+
+    if pd.isna(correlation):
+        st.info(
+            "Insufficient data to calculate correlation."
+        )
+    elif correlation < -0.1:
+        st.info(
+            "Higher historical risk scores were "
+            "associated with weaker relative returns. "
+            "Further validation is required."
+        )
+    elif correlation > 0.1:
+        st.warning(
+            "Higher historical risk scores were "
+            "associated with stronger relative returns, "
+            "contrary to the intended hypothesis."
+        )
+    else:
+        st.info(
+            "The historical results show little "
+            "association between risk scores "
+            "and subsequent relative returns."
+        )
+
+    st.subheader("Historical Company Research")
+
+    bt_ticker = st.selectbox(
+        "Explore historical company results",
+        sorted(bt_view["Ticker"].dropna().unique()),
+        key="bt_company"
+    )
+
+    company_results = bt_view[
+        bt_view["Ticker"] == bt_ticker
+    ]
+
+    st.dataframe(
+        company_results,
+        use_container_width=True,
+        hide_index=True
+    )
+
+    st.subheader("Extreme Return Observations")
+
+    st.caption(
+        "Unusually large returns may influence averages "
+        "and require independent verification."
+    )
+
+    st.dataframe(
+        bt_view.nlargest(10, "Future_Return")[
+            [
+                "Ticker",
+                "Formation_Date",
+                "Risk_Group",
+                "Risk_Score",
+                "Future_Return"
+            ]
+        ].style.format({
+            "Risk_Score": "{:.2f}",
+            "Future_Return": "{:.2%}"
+        }),
+        use_container_width=True,
+        hide_index=True
+    )
+
+    with st.expander("Backtesting Methodology and Limitations"):
+
+        st.markdown("""
+        **Methodology**
+
+        Historical financial risk scores are calculated
+        using accruals, asset growth, debt-to-assets,
+        return on assets, free cash flow and net income.
+
+        Subsequent returns are evaluated over three,
+        six and twelve months against XLV and SPY.
+
+        **Limitations**
+
+        - Historical reporting dates are estimated
+          using a 120-day reporting delay.
+        - Historical scores do not reproduce the
+          complete current MediValue valuation model.
+        - Survivorship and selection bias may exist.
+        - Extreme returns can distort averages.
+        - Repeated observations are not independent.
+        - Canadian currency differences are not adjusted.
+        - Benchmarks represent US markets.
+        - Historical statements may contain restatements.
+        - Results are exploratory and do not establish
+          predictive accuracy.
+
+        This dashboard is intended for educational
+        financial research, not investment advice.
+        """)
+
+    st.download_button(
+        "Download Historical Backtesting Results",
+        bt_view.to_csv(index=False).encode("utf-8"),
+        "MediValue_Backtesting_Results.csv",
+        "text/csv",
+        key="bt_download"
+    )
+
+else:
+    st.info(
+        "Historical backtesting data is not available."
+    )

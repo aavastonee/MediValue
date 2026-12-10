@@ -1,10 +1,35 @@
 import streamlit as st
 import pandas as pd
 import numpy as np
+import altair as alt
 from pathlib import Path
 
 st.set_page_config(page_title='MediValue | Healthcare Screener', page_icon='🩺', layout='wide')
 BASE=Path(__file__).resolve().parent
+
+# Unified clinical design
+st.markdown("""
+<style>
+.block-container {max-width: 1500px; padding-top: 2.5rem; padding-bottom: 3rem;}
+[data-testid="stSidebar"] {border-right: 1px solid #B9C9D2;}
+[data-testid="stMetric"] {background: #F5F8FA; border: 1px solid #C7D5DD; border-radius: 8px; padding: 16px;}
+[data-testid="stMetricValue"] {font-weight: 650; font-size: 1.85rem;}
+[data-testid="stSidebar"] [data-testid="stMetric"] {background: #D5E1E8;}
+[data-testid="stDataFrame"] {border: 1px solid #C7D5DD; border-radius: 8px;}
+[data-testid="stVegaLiteChart"] {background: #F5F8FA; border: 1px solid #C7D5DD; border-radius: 8px; padding: 12px;}
+[data-testid="stMultiSelect"] [data-baseweb="tag"], [data-testid="stMultiSelect"] span[data-baseweb="tag"] {background: #416F76 !important; color: #FFFFFF !important;}
+[data-testid="stMultiSelect"] [data-baseweb="tag"] span {color: #FFFFFF !important;}
+[data-testid="stMultiSelect"] [data-baseweb="tag"] svg {color: #FFFFFF !important; fill: #FFFFFF !important;}
+h1,h2,h3 {letter-spacing: -0.025em;}
+</style>
+""", unsafe_allow_html=True)
+
+MV_COLORS = ["#416F76", "#233F58", "#8298AC"]
+
+def mv_chart(chart):
+    return chart.configure(background="#F5F8FA", view=alt.ViewConfig(stroke=None), axis=alt.AxisConfig(labelColor="#34495E", titleColor="#34495E", gridColor="#DCE5EB", domain=False, labelFontSize=12), legend=alt.LegendConfig(orient="bottom", labelColor="#34495E", titleColor="#34495E"))
+
+
 
 @st.cache_data
 def load():
@@ -266,7 +291,14 @@ if options:
     if not h.empty:
         st.markdown('**Historical profitability and cash flow**')
         h=h.set_index('Fiscal_End')
-        st.line_chart(h[['Net_Income','Operating_Cash_Flow','Free_Cash_Flow']].apply(pd.to_numeric,errors='coerce'))
+        cash = h[['Net_Income','Operating_Cash_Flow','Free_Cash_Flow']].apply(pd.to_numeric, errors='coerce').rename(columns={'Net_Income':'Net income','Operating_Cash_Flow':'Operating cash flow','Free_Cash_Flow':'Free cash flow'}).reset_index().melt(id_vars='Fiscal_End', var_name='Metric', value_name='Amount').dropna(subset=['Fiscal_End','Amount'])
+        cash_chart = alt.Chart(cash).mark_line(point=True, strokeWidth=2.5).encode(
+            x=alt.X('Fiscal_End:T', title='Fiscal year end', axis=alt.Axis(format='%Y', tickCount=5)),
+            y=alt.Y('Amount:Q', title='Reported financial amount', axis=alt.Axis(format='~s')),
+            color=alt.Color('Metric:N', scale=alt.Scale(domain=['Net income','Operating cash flow','Free cash flow'], range=MV_COLORS), legend=alt.Legend(title=None)),
+            tooltip=[alt.Tooltip('Fiscal_End:T', format='%Y-%m-%d'), 'Metric:N', alt.Tooltip('Amount:Q', format=',.0f')]
+        ).properties(height=300)
+        st.altair_chart(mv_chart(cash_chart), use_container_width=True, theme=None)
         st.markdown('**Annual balance sheet and income statement**')
 
         historical_display = h.reset_index()[[
@@ -577,7 +609,14 @@ if backtest_path.exists():
         f"{benchmark} Return (%)"
     ]
 
-    st.bar_chart(chart_data)
+    group_data = chart_data.reset_index().melt(id_vars='Risk_Group', var_name='Measure', value_name='Return')
+    group_chart = alt.Chart(group_data).mark_bar(cornerRadiusEnd=3).encode(
+        x=alt.X('Risk_Group:N', title=None, sort=['Lower Risk','Moderate Risk','High Risk'], axis=alt.Axis(labelAngle=0)),
+        xOffset='Measure:N', y=alt.Y('Return:Q', title='Return (%)'),
+        color=alt.Color('Measure:N', scale=alt.Scale(range=MV_COLORS), legend=alt.Legend(title=None)),
+        tooltip=['Risk_Group:N','Measure:N',alt.Tooltip('Return:Q',format='.2f')]
+    ).properties(height=300)
+    st.altair_chart(mv_chart(group_chart), use_container_width=True, theme=None)
 
     st.dataframe(
         risk_summary.style.format({
@@ -603,12 +642,13 @@ if backtest_path.exists():
         f"{correlation:.3f}"
     )
 
-    st.scatter_chart(
-        bt_view,
-        x="Risk_Score",
-        y=excess_col,
-        color="Risk_Group"
-    )
+    scatter = alt.Chart(bt_view).mark_circle(size=35, opacity=0.45).encode(
+        x=alt.X('Risk_Score:Q', title='Historical risk score', scale=alt.Scale(domain=[0,100])),
+        y=alt.Y(field=excess_col, type='quantitative', title=f'Excess return vs {benchmark}', axis=alt.Axis(format='.0%')),
+        color=alt.Color('Risk_Group:N', scale=alt.Scale(domain=['Lower Risk','Moderate Risk','High Risk'], range=['#8298AC','#416F76','#233F58']), legend=alt.Legend(title=None)),
+        tooltip=['Ticker:N','Risk_Group:N',alt.Tooltip('Risk_Score:Q',format='.1f'),alt.Tooltip(field=excess_col,type='quantitative',format='.1%')]
+    ).properties(height=320).interactive()
+    st.altair_chart(mv_chart(scatter), use_container_width=True, theme=None)
 
     if pd.isna(correlation):
         st.info(
@@ -718,72 +758,6 @@ else:
     st.info(
         "Historical backtesting data is not available."
     )
-
-# ==========================================
-# MEDIVALUE - PROFESSIONAL WEBSITE STYLING
-# ==========================================
-
-st.markdown("""
-<style>
-
-.stApp {
-    background-color: #F5F7FA;
-    color: #172B4D;
-}
-
-[data-testid="stSidebar"] {
-    background-color: #10243D;
-}
-
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] label {
-    color: #FFFFFF;
-}
-
-[data-testid="stMetric"] {
-    background-color: #FFFFFF;
-    border: 1px solid #DCE3EC;
-    padding: 20px;
-    border-radius: 12px;
-    box-shadow: 0 3px 10px rgba(0,0,0,0.04);
-}
-
-[data-testid="stMetricValue"] {
-    color: #17365D;
-    font-weight: 700;
-}
-
-h1, h2, h3 {
-    color: #17365D;
-    font-weight: 700;
-    letter-spacing: -0.5px;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #DCE3EC;
-    border-radius: 10px;
-}
-
-.stDownloadButton button,
-.stButton button {
-    background-color: #17365D;
-    color: white;
-    border: none;
-    border-radius: 8px;
-    font-weight: 600;
-}
-
-.block-container {
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-    max-width: 1500px;
-}
-
-</style>
-""", unsafe_allow_html=True)
 
 # ==========================================
 # MEDIVALUE - RESEARCH PLATFORM OVERVIEW
@@ -917,8 +891,8 @@ if not quality_table.empty:
         ),
         color=alt.condition(
             alt.datum["Coverage (%)"] < 50,
-            alt.value("#B99455"),
-            alt.value("#284B70")
+            alt.value("#8298AC"),
+            alt.value("#416F76")
         ),
         tooltip=[
             "Financial Metric",
@@ -938,7 +912,8 @@ if not quality_table.empty:
     )
 
     st.altair_chart(
-        coverage_chart,
+        coverage_chart.configure(background="#F5F8FA"),
+        theme=None,
         use_container_width=True
     )
 
@@ -978,9 +953,10 @@ industry_summary = industry_summary.sort_values(
 
 st.subheader("Company Distribution by Industry")
 
-st.bar_chart(
-    industry_summary.set_index("Industry")["Companies"]
-)
+industry_chart = alt.Chart(industry_summary).mark_bar(color="#416F76", cornerRadiusEnd=4).encode(
+    x=alt.X('Companies:Q', title='Companies'), y=alt.Y('Industry:N', sort='-x', title=None), tooltip=['Industry:N','Companies:Q']
+).properties(height=alt.Step(25))
+st.altair_chart(mv_chart(industry_chart), use_container_width=True, theme=None)
 
 st.subheader("Industry Financial Characteristics")
 
@@ -1000,770 +976,3 @@ st.caption(
     "and selected scoring weights."
 )
 
-# ==========================================
-# MEDIVALUE - GLOBAL PREMIUM DESIGN
-# ==========================================
-
-import altair as alt
-import inspect
-
-# Professional colour palette
-MV_NAVY = "#17365D"
-MV_BLUE = "#7695B5"
-MV_GOLD = "#B99455"
-MV_GREY = "#A0AEC0"
-MV_TEAL = "#527D80"
-
-MV_PALETTE = [
-    MV_NAVY,
-    MV_BLUE,
-    MV_GOLD,
-    MV_GREY,
-    MV_TEAL
-]
-
-# Global Altair chart theme
-def medivalue_chart_theme():
-    return {
-        "config": {
-            "background": "#FFFFFF",
-            "font": "Arial",
-            "view": {
-                "stroke": None
-            },
-            "axis": {
-                "labelColor": "#64748B",
-                "titleColor": "#334155",
-                "labelFontSize": 11,
-                "titleFontSize": 12,
-                "labelAngle": 0,
-                "gridColor": "#E8EDF3",
-                "gridOpacity": 0.8,
-                "domain": False,
-                "tickColor": "#CBD5E1"
-            },
-            "legend": {
-                "labelFontSize": 11,
-                "labelColor": "#475569",
-                "titleColor": "#17365D",
-                "orient": "bottom",
-                "symbolSize": 80
-            },
-            "title": {
-                "fontSize": 15,
-                "color": "#17365D",
-                "anchor": "start"
-            },
-            "range": {
-                "category": MV_PALETTE
-            },
-            "bar": {
-                "cornerRadiusEnd": 4
-            },
-            "line": {
-                "strokeWidth": 2.5
-            },
-            "point": {
-                "size": 35,
-                "opacity": 0.55,
-                "filled": True
-            }
-        }
-    }
-
-alt.themes.register(
-    "medivalue_premium",
-    medivalue_chart_theme
-)
-
-alt.themes.enable("medivalue_premium")
-
-
-# ==========================================
-# AUTOMATIC CHART STYLING
-# ==========================================
-
-# Preserve original Streamlit chart functions
-if not hasattr(st, "_mv_original_bar_chart"):
-    st._mv_original_bar_chart = st.bar_chart
-    st._mv_original_line_chart = st.line_chart
-    st._mv_original_scatter_chart = st.scatter_chart
-
-
-def mv_chart_options(original, args, kwargs, options):
-
-    signature = inspect.signature(original)
-    supplied = signature.bind_partial(*args, **kwargs)
-
-    for key, value in options.items():
-        if key in signature.parameters:
-            if key not in supplied.arguments:
-                kwargs[key] = value
-
-    return kwargs
-
-
-# Redesigned bar charts
-def mv_bar_chart(*args, **kwargs):
-
-    data = args[0] if args else kwargs.get("data")
-
-    # Special horizontal data coverage chart
-    if (
-        isinstance(data, pd.DataFrame)
-        and "Coverage (%)" in data.columns
-        and len(data.columns) == 1
-    ):
-
-        coverage = data.reset_index()
-        category = coverage.columns[0]
-
-        chart = alt.Chart(coverage).mark_bar(
-            size=17,
-            cornerRadiusEnd=4
-        ).encode(
-            x=alt.X(
-                "Coverage (%):Q",
-                title="Data Coverage (%)",
-                scale=alt.Scale(domain=[0, 100])
-            ),
-            y=alt.Y(
-                field=category,
-                type="nominal",
-                sort="-x",
-                title=None
-            ),
-            color=alt.condition(
-                alt.datum["Coverage (%)"] < 50,
-                alt.value(MV_GOLD),
-                alt.value(MV_NAVY)
-            ),
-            tooltip=[
-                alt.Tooltip(
-                    field=category,
-                    type="nominal"
-                ),
-                alt.Tooltip(
-                    "Coverage (%):Q",
-                    format=".1f"
-                )
-            ]
-        ).properties(height=320)
-
-        return st.altair_chart(
-            chart,
-            use_container_width=True,
-            theme=None
-        )
-
-    kwargs = mv_chart_options(
-        st._mv_original_bar_chart,
-        args,
-        kwargs,
-        {
-            "height": 300,
-            "stack": False
-        }
-    )
-
-    return st._mv_original_bar_chart(
-        *args,
-        **kwargs
-    )
-
-
-# Redesigned line charts
-def mv_line_chart(*args, **kwargs):
-
-    kwargs = mv_chart_options(
-        st._mv_original_line_chart,
-        args,
-        kwargs,
-        {"height": 300}
-    )
-
-    return st._mv_original_line_chart(
-        *args,
-        **kwargs
-    )
-
-
-# Redesigned scatter plots
-def mv_scatter_chart(*args, **kwargs):
-
-    kwargs = mv_chart_options(
-        st._mv_original_scatter_chart,
-        args,
-        kwargs,
-        {
-            "height": 320,
-            "size": 35
-        }
-    )
-
-    return st._mv_original_scatter_chart(
-        *args,
-        **kwargs
-    )
-
-
-st.bar_chart = mv_bar_chart
-st.line_chart = mv_line_chart
-st.scatter_chart = mv_scatter_chart
-
-
-# ==========================================
-# GLOBAL WEBSITE APPEARANCE
-# ==========================================
-
-st.markdown("""
-<style>
-
-.stApp {
-    background-color: #F5F7FA;
-}
-
-.block-container {
-    max-width: 1300px;
-    padding-top: 2rem;
-    padding-bottom: 3rem;
-}
-
-h1 {
-    color: #17365D !important;
-    font-size: 2.2rem !important;
-    letter-spacing: -1px;
-}
-
-h2 {
-    color: #17365D !important;
-    font-size: 1.5rem !important;
-    font-weight: 650 !important;
-}
-
-h3 {
-    color: #334155 !important;
-    font-size: 1.1rem !important;
-}
-
-[data-testid="stMetric"] {
-    background: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 16px 20px;
-    box-shadow: none;
-}
-
-[data-testid="stMetricValue"] {
-    color: #17365D;
-    font-size: 1.9rem !important;
-    font-weight: 650;
-}
-
-[data-testid="stMetricLabel"] {
-    font-size: 0.85rem !important;
-}
-
-[data-testid="stVegaLiteChart"] {
-    background-color: #FFFFFF;
-    border: 1px solid #E2E8F0;
-    border-radius: 10px;
-    padding: 16px;
-}
-
-[data-testid="stDataFrame"] {
-    border: 1px solid #E2E8F0;
-    border-radius: 8px;
-}
-
-[data-testid="stAlert"] {
-    border-radius: 8px;
-}
-
-hr {
-    border-color: #E2E8F0;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# ==========================================
-# MEDIVALUE - PREMIUM CASH FLOW CHART
-# ==========================================
-
-import altair as alt
-import pandas as pd
-
-if not hasattr(st, "_mv_cashflow_original"):
-    st._mv_cashflow_original = st.line_chart
-
-
-def mv_premium_line_chart(*args, **kwargs):
-
-    data = args[0] if args else kwargs.get("data")
-
-    financial_columns = [
-        "Free_Cash_Flow",
-        "Net_Income",
-        "Operating_Cash_Flow"
-    ]
-
-    if isinstance(data, pd.DataFrame):
-
-        available = [
-            col for col in financial_columns
-            if col in data.columns
-        ]
-
-        if len(available) >= 2:
-
-            chart_data = data[available].copy()
-            chart_data = chart_data.reset_index()
-
-            date_column = chart_data.columns[0]
-
-            chart_data[date_column] = pd.to_datetime(
-                chart_data[date_column],
-                errors="coerce"
-            )
-
-            chart_data = chart_data.dropna(
-                subset=[date_column]
-            )
-
-            if not chart_data.empty:
-
-                chart_data["Fiscal Year"] = (
-                    chart_data[date_column]
-                    .dt.year.astype(str)
-                )
-
-                chart_data = chart_data.rename(
-                    columns={
-                        "Free_Cash_Flow": "Free cash flow",
-                        "Net_Income": "Net income",
-                        "Operating_Cash_Flow": "Operating cash flow"
-                    }
-                )
-
-                chart_data = chart_data.melt(
-                    id_vars=["Fiscal Year"],
-                    value_vars=[
-                        col.replace("_", " ").capitalize()
-                        for col in available
-                    ],
-                    var_name="Financial Metric",
-                    value_name="Amount"
-                )
-
-                chart_data["Amount"] = pd.to_numeric(
-                    chart_data["Amount"],
-                    errors="coerce"
-                )
-
-                chart = alt.Chart(chart_data).mark_line(
-                    strokeWidth=2.5,
-                    point=alt.OverlayMarkDef(
-                        filled=True,
-                        size=55
-                    )
-                ).encode(
-
-                    x=alt.X(
-                        "Fiscal Year:O",
-                        title=None,
-                        axis=alt.Axis(labelAngle=0)
-                    ),
-
-                    y=alt.Y(
-                        "Amount:Q",
-                        title="Financial amount",
-                        axis=alt.Axis(format="~s")
-                    ),
-
-                    color=alt.Color(
-                        "Financial Metric:N",
-                        scale=alt.Scale(
-                            domain=[
-                                "Free cash flow",
-                                "Net income",
-                                "Operating cash flow"
-                            ],
-                            range=[
-                                "#17365D",
-                                "#7695B5",
-                                "#B99455"
-                            ]
-                        ),
-                        legend=alt.Legend(
-                            title=None,
-                            orient="bottom"
-                        )
-                    ),
-
-                    tooltip=[
-                        "Fiscal Year",
-                        "Financial Metric",
-                        alt.Tooltip(
-                            "Amount:Q",
-                            format=",.0f"
-                        )
-                    ]
-
-                ).properties(
-                    height=280
-                ).configure_view(
-                    stroke=None
-                ).configure_axis(
-                    gridColor="#E8EDF3",
-                    labelColor="#64748B",
-                    labelFontSize=12,
-                    titleFontSize=12,
-                    domain=False
-                ).configure_legend(
-                    labelFontSize=12
-                )
-
-                return st.altair_chart(
-                    chart,
-                    use_container_width=True,
-                    theme=None
-                )
-
-    return st._mv_cashflow_original(
-        *args,
-        **kwargs
-    )
-
-
-st.line_chart = mv_premium_line_chart
-
-# ==========================================
-# MEDIVALUE - SIDEBAR TEXT COLOUR FIX
-# ==========================================
-
-st.markdown("""
-<style>
-
-/* Sidebar headings and subtitles */
-
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] h4,
-[data-testid="stSidebar"] h5,
-[data-testid="stSidebar"] h6 {
-    color: #64748B !important;
-    font-weight: 600 !important;
-}
-
-/* Sidebar control labels */
-
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] label p,
-[data-testid="stSidebar"] label span {
-    color: #64748B !important;
-}
-
-/* Sidebar descriptions and captions */
-
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
-    color: #64748B !important;
-}
-
-/* Sidebar metric labels */
-
-[data-testid="stSidebar"] [data-testid="stMetricLabel"] {
-    color: #64748B !important;
-}
-
-/* Maintain readable metric values */
-
-[data-testid="stSidebar"] [data-testid="stMetricValue"] {
-    color: #334155 !important;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# MEDIVALUE - ICE GREY SIDEBAR HEADINGS
-
-st.markdown("""
-<style>
-
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] h4,
-[data-testid="stSidebar"] h5,
-[data-testid="stSidebar"] h6,
-[data-testid="stSidebar"] h1 span,
-[data-testid="stSidebar"] h2 span,
-[data-testid="stSidebar"] h3 span {
-    color: #E2E8F0 !important;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# ==========================================
-# MEDIVALUE - COMPLETE SIDEBAR REDESIGN
-# ==========================================
-
-st.markdown("""
-<style>
-
-/* Ice-grey sidebar background */
-
-section[data-testid="stSidebar"],
-section[data-testid="stSidebar"] > div,
-[data-testid="stSidebarContent"] {
-    background-color: #F8FAFC !important;
-    color: #334155 !important;
-}
-
-/* Sidebar border */
-
-section[data-testid="stSidebar"] {
-    border-right: 1px solid #E2E8F0 !important;
-}
-
-/* Headings */
-
-section[data-testid="stSidebar"] h1,
-section[data-testid="stSidebar"] h2,
-section[data-testid="stSidebar"] h3,
-section[data-testid="stSidebar"] h4,
-section[data-testid="stSidebar"] h1 span,
-section[data-testid="stSidebar"] h2 span,
-section[data-testid="stSidebar"] h3 span {
-    color: #334155 !important;
-    font-weight: 600 !important;
-}
-
-/* Readable labels */
-
-section[data-testid="stSidebar"] p,
-section[data-testid="stSidebar"] label,
-section[data-testid="stSidebar"] label p,
-section[data-testid="stSidebar"] span {
-    color: #475569 !important;
-}
-
-/* Replace red industry selection tags */
-
-section[data-testid="stSidebar"] [data-baseweb="tag"] {
-    background-color: #E3EBED !important;
-    border: 1px solid #D1DFE2 !important;
-    border-radius: 5px !important;
-}
-
-section[data-testid="stSidebar"] [data-baseweb="tag"] span {
-    color: #365F66 !important;
-    font-weight: 500 !important;
-}
-
-section[data-testid="stSidebar"] [data-baseweb="tag"] svg {
-    fill: #365F66 !important;
-    color: #365F66 !important;
-}
-
-/* Input boxes */
-
-section[data-testid="stSidebar"] [data-baseweb="select"] > div,
-section[data-testid="stSidebar"] [data-baseweb="input"],
-section[data-testid="stSidebar"] input {
-    background-color: #FFFFFF !important;
-    color: #334155 !important;
-    border-radius: 6px !important;
-}
-
-/* Slider handles */
-
-section[data-testid="stSidebar"] [role="slider"] {
-    background-color: #457B83 !important;
-    border-color: #457B83 !important;
-    box-shadow: none !important;
-}
-
-/* Slider values */
-
-section[data-testid="stSidebar"] 
-[data-testid="stSlider"] 
-[data-testid="stThumbValue"] {
-    color: #457B83 !important;
-}
-
-/* Checkboxes */
-
-section[data-testid="stSidebar"] 
-[data-baseweb="checkbox"] 
-input:checked + div {
-    background-color: #457B83 !important;
-    border-color: #457B83 !important;
-}
-
-/* Sidebar metric cards */
-
-section[data-testid="stSidebar"] 
-[data-testid="stMetric"] {
-    background-color: #FFFFFF !important;
-    border: 1px solid #E2E8F0 !important;
-    border-radius: 6px !important;
-    box-shadow: none !important;
-}
-
-section[data-testid="stSidebar"] 
-[data-testid="stMetricValue"] {
-    color: #334155 !important;
-}
-
-/* Remove bright decorative header line */
-
-[data-testid="stDecoration"] {
-    background: #457B83 !important;
-}
-
-/* Sidebar separators */
-
-section[data-testid="stSidebar"] hr {
-    border-color: #E2E8F0 !important;
-}
-
-</style>
-""", unsafe_allow_html=True)
-
-# ==========================================
-# MEDIVALUE - FINAL CLINICAL COLOUR SCHEME
-# ==========================================
-
-st.markdown("""
-<style>
-
-/* Main background */
-
-.stApp,
-[data-testid="stAppViewContainer"],
-[data-testid="stMain"] {
-    background-color: #EDF2F6 !important;
-    color: #243746 !important;
-}
-
-[data-testid="stHeader"] {
-    background-color: #EDF2F6 !important;
-}
-
-/* Sidebar */
-
-[data-testid="stSidebar"],
-[data-testid="stSidebar"] > div,
-[data-testid="stSidebarContent"] {
-    background-color: #DDE5EC !important;
-    color: #243746 !important;
-}
-
-[data-testid="stSidebar"] {
-    border-right: 1px solid #C5D2DD !important;
-}
-
-/* Headings and labels */
-
-h1, h2, h3, h4,
-[data-testid="stSidebar"] h1,
-[data-testid="stSidebar"] h2,
-[data-testid="stSidebar"] h3,
-[data-testid="stSidebar"] h4 {
-    color: #243746 !important;
-}
-
-[data-testid="stSidebar"] label,
-[data-testid="stSidebar"] p,
-[data-testid="stSidebar"] span {
-    color: #34495E !important;
-}
-
-/* Remove red selection tags */
-
-[data-testid="stAppViewContainer"]
-[data-baseweb="tag"],
-[data-testid="stSidebar"]
-[data-baseweb="tag"],
-[data-baseweb="tag"] {
-    background-color: #527D80 !important;
-    border-color: #527D80 !important;
-    color: #FFFFFF !important;
-    border-radius: 5px !important;
-}
-
-[data-testid="stSidebar"]
-[data-baseweb="tag"] span,
-[data-baseweb="tag"] span {
-    color: #FFFFFF !important;
-}
-
-[data-baseweb="tag"] svg {
-    fill: #FFFFFF !important;
-    color: #FFFFFF !important;
-}
-
-/* Slider handles */
-
-[data-baseweb="slider"] [role="slider"] {
-    background-color: #527D80 !important;
-    border-color: #527D80 !important;
-    box-shadow: none !important;
-}
-
-[data-testid="stThumbValue"] {
-    color: #34495E !important;
-}
-
-/* Financial cards and charts */
-
-[data-testid="stMetric"],
-[data-testid="stVegaLiteChart"],
-[data-testid="stPlotlyChart"],
-[data-testid="stDataFrame"],
-[data-testid="stExpander"] {
-    background-color: #F8FAFC !important;
-    border: 1px solid #CDD8E1 !important;
-    border-radius: 7px !important;
-    box-shadow: none !important;
-}
-
-[data-testid="stMetricValue"] {
-    color: #243746 !important;
-}
-
-/* Buttons */
-
-.stButton button,
-.stDownloadButton button {
-    background-color: #527D80 !important;
-    border-color: #527D80 !important;
-    color: #FFFFFF !important;
-    border-radius: 5px !important;
-}
-
-.stButton button:hover,
-.stDownloadButton button:hover {
-    background-color: #3D6265 !important;
-}
-
-/* Input fields */
-
-[data-baseweb="select"] > div,
-[data-baseweb="input"] {
-    background-color: #F8FAFC !important;
-    border-color: #BAC9D4 !important;
-}
-
-/* Header accent */
-
-[data-testid="stDecoration"] {
-    background: #527D80 !important;
-}
-
-</style>
-""", unsafe_allow_html=True)

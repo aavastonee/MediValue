@@ -1633,3 +1633,137 @@ section[data-testid="stSidebar"] hr {
 
 </style>
 """, unsafe_allow_html=True)
+
+# ==========================================
+# MEDIVALUE - FINAL CLINICAL COLOUR SCHEME
+# ==========================================
+
+st.markdown("""
+<style>
+
+/* Main background */
+
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stMain"] {
+    background-color: #EDF2F6 !important;
+    color: #243746 !important;
+}
+
+[data-testid="stHeader"] {
+    background-color: #EDF2F6 !important;
+}
+
+/* Sidebar */
+
+[data-testid="stSidebar"],
+[data-testid="stSidebar"] > div,
+[data-testid="stSidebarContent"] {
+    background-color: #DDE5EC !important;
+    color: #243746 !important;
+}
+
+[data-testid="stSidebar"] {
+    border-right: 1px solid #C5D2DD !important;
+}
+
+/* Headings and labels */
+
+h1, h2, h3, h4,
+[data-testid="stSidebar"] h1,
+[data-testid="stSidebar"] h2,
+[data-testid="stSidebar"] h3,
+[data-testid="stSidebar"] h4 {
+    color: #243746 !important;
+}
+
+[data-testid="stSidebar"] label,
+[data-testid="stSidebar"] p,
+[data-testid="stSidebar"] span {
+    color: #34495E !important;
+}
+
+/* Remove red selection tags */
+
+[data-testid="stAppViewContainer"]
+[data-baseweb="tag"],
+[data-testid="stSidebar"]
+[data-baseweb="tag"],
+[data-baseweb="tag"] {
+    background-color: #527D80 !important;
+    border-color: #527D80 !important;
+    color: #FFFFFF !important;
+    border-radius: 5px !important;
+}
+
+[data-testid="stSidebar"]
+[data-baseweb="tag"] span,
+[data-baseweb="tag"] span {
+    color: #FFFFFF !important;
+}
+
+[data-baseweb="tag"] svg {
+    fill: #FFFFFF !important;
+    color: #FFFFFF !important;
+}
+
+/* Slider handles */
+
+[data-baseweb="slider"] [role="slider"] {
+    background-color: #527D80 !important;
+    border-color: #527D80 !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stThumbValue"] {
+    color: #34495E !important;
+}
+
+/* Financial cards and charts */
+
+[data-testid="stMetric"],
+[data-testid="stVegaLiteChart"],
+[data-testid="stPlotlyChart"],
+[data-testid="stDataFrame"],
+[data-testid="stExpander"] {
+    background-color: #F8FAFC !important;
+    border: 1px solid #CDD8E1 !important;
+    border-radius: 7px !important;
+    box-shadow: none !important;
+}
+
+[data-testid="stMetricValue"] {
+    color: #243746 !important;
+}
+
+/* Buttons */
+
+.stButton button,
+.stDownloadButton button {
+    background-color: #527D80 !important;
+    border-color: #527D80 !important;
+    color: #FFFFFF !important;
+    border-radius: 5px !important;
+}
+
+.stButton button:hover,
+.stDownloadButton button:hover {
+    background-color: #3D6265 !important;
+}
+
+/* Input fields */
+
+[data-baseweb="select"] > div,
+[data-baseweb="input"] {
+    background-color: #F8FAFC !important;
+    border-color: #BAC9D4 !important;
+}
+
+/* Header accent */
+
+[data-testid="stDecoration"] {
+    background: #527D80 !important;
+}
+
+</style>
+""", unsafe_allow_html=True)

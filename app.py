@@ -41,6 +41,36 @@ def load():
     merged=market.merge(latest,on='Ticker',how='left',suffixes=('_Market',''))
     for c in ['Accruals','Asset_Growth','Debt_to_Assets','ROA','Free_Cash_Flow','PE_Ratio','Price_to_Book','EV_to_EBITDA','Market_Cap']:
         merged[c]=pd.to_numeric(merged[c],errors='coerce')
+    merged['Data_Source'] = 'Original market and financial snapshot'
+    extra_path = BASE / 'medivalue_advanced_latest.csv'
+    if extra_path.exists():
+        extra = pd.read_csv(extra_path)
+        extra['Fiscal_End'] = pd.to_datetime(extra['Fiscal_End'], errors='coerce')
+        extra = extra.dropna(subset=['Ticker']).sort_values('Fiscal_End').drop_duplicates('Ticker', keep='last')
+        extra = extra[~extra['Ticker'].isin(merged['Ticker'])].copy()
+        meta_path = BASE / 'medivalue_expanded_metadata.csv'
+        if meta_path.exists():
+            extra = extra.merge(pd.read_csv(meta_path).drop_duplicates('Ticker'), on='Ticker', how='left')
+        market_path = BASE / 'medivalue_expanded_market.csv'
+        if market_path.exists():
+            new_market = pd.read_csv(market_path).drop_duplicates('Ticker').set_index('Ticker')
+            for c in new_market.columns:
+                incoming = extra['Ticker'].map(new_market[c])
+                extra[c] = incoming.combine_first(extra[c]) if c in extra else incoming
+            extra['Data_Source'] = np.where(extra['Market_Cap'].notna(), 'Expanded market and financial snapshot', 'Expanded financial statements only')
+            if c not in extra: extra[c] = np.nan
+        extra['Company'] = extra['Company'].fillna(extra['Ticker'])
+        extra['Industry'] = extra['Industry'].fillna('Unclassified')
+        extra['Previous_Assets'] = extra['Previous_Total_Assets']
+        if 'Data_Source' not in extra: extra['Data_Source'] = 'Expanded financial statements only'
+        merged = pd.concat([merged, extra], ignore_index=True, sort=False)
+        hp = BASE / 'medivalue_advanced_ratios.csv'
+        if hp.exists():
+            eh = pd.read_csv(hp)
+            eh['Fiscal_End'] = pd.to_datetime(eh['Fiscal_End'], errors='coerce')
+            history = pd.concat([history, eh[eh['Ticker'].isin(extra['Ticker'])]], ignore_index=True).drop_duplicates(['Ticker','Fiscal_End'])
+    for c in ['PE_Ratio','Price_to_Book','EV_to_EBITDA','Market_Cap']:
+        merged[c] = pd.to_numeric(merged[c], errors='coerce')
     return merged,history
 
 df,hist=load()
@@ -111,16 +141,17 @@ df['SELL_Risk_Score']=np.nan
 if active:
     df.loc[df['Eligible'],'SELL_Risk_Score']=sum(df.loc[df['Eligible'],k]*w for k,w in active.items())/sum(active.values())
 
-view=df[df['Industry'].isin(selected)&(df['Market_Cap']>=min_cap*1e6)].copy()
+view=df[df['Industry'].isin(selected)&((df['Market_Cap']>=min_cap*1e6) | (df['Market_Cap'].isna() & (min_cap==0)))].copy()
 if require_valuation:
     view=view[view['Valuation_Score'].notna()]
 
 c1,c2,c3,c4=st.columns(4)
-c1.metric('Companies in universe',len(df))
+c1.metric('Tickers in financial universe',len(df))
 c2.metric('Matching filters',len(view))
 c3.metric('Fully scorable',int(view['Eligible'].sum()))
 c4.metric('Historical records',len(hist))
 
+st.caption('Expanded tickers have financial statements but no verified market snapshot. They are included in accounting screens; valuation and complete default scores remain N/A. Industry labels are directory classifications, not independently verified. Tickers may include multiple listings of one issuer.')
 st.subheader('Potential SELL-risk candidates')
 st.caption('Higher scores mean more expensive relative valuation and/or greater financial vulnerability under the selected weights. Percentiles compare companies within Yahoo Finance industry classifications; groups need ≥5 valid peers per metric.')
 scored=view[view['Eligible']].sort_values('SELL_Risk_Score',ascending=False)
@@ -1003,11 +1034,18 @@ ratio_specs = {
 for label, (numerator, denominator) in ratio_specs.items():
     advanced[label] = mv_safe_ratio(advanced[numerator], advanced[denominator])
 advanced['Revenue growth'] -= 1
+if 'Financial_Currency' in advanced and 'Currency' in advanced:
+    expanded_rows = advanced['Data_Source'].str.startswith('Expanded', na=False)
+    aligned = advanced['Financial_Currency'].notna() & advanced['Currency'].notna() & advanced['Financial_Currency'].eq(advanced['Currency'])
+    advanced.loc[expanded_rows & ~aligned, ['Earnings yield','Enterprise yield','Free cash flow yield']] = np.nan
 advanced['Cash conversion'] = pd.to_numeric(advanced['Cash_Conversion'], errors='coerce').replace([np.inf, -np.inf], np.nan)
-ratio_names = list(ratio_specs) + ['Cash conversion']
+extra_ratios = {'Gross profitability':'Gross_Profitability','Gross margin':'Gross_Margin','ROC proxy':'ROC_Proxy','ROC volatility':'ROC_Volatility','Current ratio':'Current_Ratio','Quick ratio':'Quick_Ratio','Interest coverage':'Interest_Coverage','Net profit margin':'Net_Profit_Margin','FCF margin':'FCF_Margin','Debt / equity':'Debt_to_Equity','Asset turnover':'Asset_Turnover','Retained earnings / assets':'Retained_Earnings_to_Assets'}
+for label, col in extra_ratios.items():
+    advanced[label] = pd.to_numeric(advanced.get(col, pd.Series(np.nan,index=advanced.index)),errors='coerce')
+ratio_names = list(ratio_specs) + ['Cash conversion'] + list(extra_ratios)
 # Avoid implying currency consistency where financial statement currency is unverified.
 st.info('Valuation yields are indicative estimates using the stored market-cap snapshot and annual financial statements. Enterprise value approximates market cap + debt − cash; lease coverage, currency alignment and date alignment are not independently verified. These estimates are not point-in-time backtest inputs.')
-advanced = advanced[advanced['Industry'].isin(selected) & (advanced['Market_Cap'] >= min_cap * 1e6)].copy()
+advanced = advanced[advanced['Ticker'].isin(view['Ticker'])].copy()
 if advanced.empty:
     st.warning('No companies match the current industry and market-cap filters.')
 else:
@@ -1019,7 +1057,7 @@ else:
     st.metric('Companies with available selected ratio', f'{shown[ratio_choice].notna().sum()} / {len(shown)}')
     columns = ['Ticker', 'Company', 'Industry', 'Fiscal_End'] + ratio_names
     formats = {name: '{:.2%}' for name in ratio_names}
-    formats['Cash conversion'] = '{:.2f}x'
+    for label in ['Cash conversion','Current ratio','Quick ratio','Interest coverage','Debt / equity','Asset turnover']: formats[label] = '{:.2f}x'
     formats['Fiscal_End'] = '{:%Y-%m-%d}'
     st.dataframe(shown[columns].style.format(formats, na_rep='N/A'), use_container_width=True, hide_index=True)
     st.download_button('Download advanced ratios CSV', shown[columns].to_csv(index=False), 'medivalue_advanced_ratios.csv', 'text/csv', key='mv_advanced_download')
@@ -1032,7 +1070,7 @@ else:
             if label == 'Revenue growth': formula += ' − 1'
             st.write(f'**{label}:** {formula}')
         st.write('**Cash conversion:** operating cash flow / net income, as stored in the original dataset.')
-        st.caption('Missing inputs and nonpositive denominators are shown as N/A. Operating income is used as an EBIT proxy. Gross-profit ratios, short-term accruals, SNOA, ROC volatility and full distress models require additional inputs or verified definitions.')
+        st.caption('Missing inputs and nonpositive denominators are shown as N/A. Operating income is used as an EBIT proxy. Gross-profit ratios and three-observation ROC volatility are available for some expanded tickers. ROC proxy = EBIT / (debt + equity − cash). Reconstructed revenue is gross profit + cost of revenue; it is not independently verified. Short-term accruals, SNOA and full distress models require additional verified inputs.')
 
 # ============================================================
 # MEDIVALUE — ADVANCED MULTI-FACTOR SCREENER
@@ -1068,6 +1106,7 @@ filter_options = {
     "SELL Risk Score": "SELL_Risk_Score"
 }
 
+filter_options.update({label: label for label in extra_ratios})
 filter_options = {
     label: column
     for label, column in filter_options.items()
@@ -1157,7 +1196,7 @@ if positive_fcf:
     screen = screen[screen["Free_Cash_Flow"] > 0]
 
 if complete_score:
-    screen = screen[screen["Eligible"]]
+    screen = screen[screen["Eligible"].fillna(False)]
 
 if negative_earnings:
     screen = screen[screen["Net_Income"] < 0]

@@ -7,6 +7,39 @@ from pathlib import Path
 st.set_page_config(page_title='MediValue | Healthcare Screener', page_icon='🩺', layout='wide')
 BASE=Path(__file__).resolve().parent
 
+# Sidebar scrolling indicator
+st.sidebar.markdown("""
+<div style="
+    background-color: #E3EDF2;
+    border-left: 3px solid #416F76;
+    padding: 10px 12px;
+    border-radius: 6px;
+    color: #233F58;
+    font-size: 13px;
+    margin-bottom: 12px;
+">
+    <b>↓ Scroll to explore</b><br>
+    More filters, analytical tools and navigation
+    options are available below.
+</div>
+
+<style>
+[data-testid="stSidebar"] * {
+    scrollbar-width: thin;
+    scrollbar-color: #7895A5 transparent;
+}
+
+[data-testid="stSidebar"] ::-webkit-scrollbar {
+    width: 8px;
+}
+
+[data-testid="stSidebar"] ::-webkit-scrollbar-thumb {
+    background: #7895A5;
+    border-radius: 8px;
+}
+</style>
+""", unsafe_allow_html=True)
+
 # Unified clinical design
 st.markdown("""
 <style>

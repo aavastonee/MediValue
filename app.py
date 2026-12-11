@@ -31,7 +31,6 @@ def mv_chart(chart):
 
 
 
-@st.cache_data
 def load():
     market=pd.read_csv(BASE/'medivalue_market_data.csv')
     latest=pd.read_csv(BASE/'medivalue_latest_financials.csv')

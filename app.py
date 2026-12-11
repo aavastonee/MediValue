@@ -150,7 +150,7 @@ c2.metric('Matching filters',len(view))
 c3.metric('Fully scorable',int(view['Eligible'].sum()))
 c4.metric('Historical records',len(hist))
 
-st.caption('Expanded tickers have financial statements but no verified market snapshot. They are included in accounting screens; valuation and complete default scores remain N/A. Industry labels are directory classifications, not independently verified. Tickers may include multiple listings of one issuer.')
+st.caption(The expanded universe includes additional financial statements and Yahoo Finance market data. Complete risk scores are calculated where sufficient inputs are available. Missing values remain N/A. Market data and industry classifications are not independently verified. Multiple tickers may represent the same issuer.)
 st.subheader('Potential SELL-risk candidates')
 st.caption('Higher scores mean more expensive relative valuation and/or greater financial vulnerability under the selected weights. Percentiles compare companies within Yahoo Finance industry classifications; groups need ≥5 valid peers per metric.')
 scored=view[view['Eligible']].sort_values('SELL_Risk_Score',ascending=False)

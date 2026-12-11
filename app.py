@@ -1304,3 +1304,365 @@ else:
         "Results reflect the selected financial criteria, "
         "not a forecast of future stock performance."
     )
+
+# ==================================================
+# MEDIVALUE - FINANCIAL DISTRESS ANALYSIS
+# ==================================================
+
+st.divider()
+st.header("Financial Distress & Fundamental Strength")
+
+st.caption(
+    "Explore established quantitative accounting models "
+    "for financial distress and fundamental strength."
+)
+
+model_data = hist.copy()
+
+required = [
+    "Revenue", "Net_Income", "Total_Assets",
+    "Total_Liabilities", "Stockholders_Equity",
+    "Current_Assets", "Current_Liabilities",
+    "Retained_Earnings", "EBIT", "Gross_Profit",
+    "Operating_Cash_Flow", "Total_Debt"
+]
+
+for column in required:
+    if column not in model_data.columns:
+        model_data[column] = np.nan
+
+    model_data[column] = pd.to_numeric(
+        model_data[column], errors="coerce"
+    )
+
+model_data["Fiscal_End"] = pd.to_datetime(
+    model_data["Fiscal_End"], errors="coerce"
+)
+
+model_data = model_data.dropna(
+    subset=["Fiscal_End", "Ticker"]
+).drop_duplicates(["Ticker", "Fiscal_End"])
+
+model_data = model_data.sort_values(
+    ["Ticker", "Fiscal_End"]
+)
+
+def model_ratio(a, b):
+    return (a / b.where(b > 0)).replace(
+        [np.inf, -np.inf], np.nan
+    )
+
+# ALTMAN Z'' SCORE
+
+x1 = model_ratio(
+    model_data["Current_Assets"]
+    - model_data["Current_Liabilities"],
+    model_data["Total_Assets"]
+)
+
+x2 = model_ratio(
+    model_data["Retained_Earnings"],
+    model_data["Total_Assets"]
+)
+
+x3 = model_ratio(
+    model_data["EBIT"],
+    model_data["Total_Assets"]
+)
+
+x4 = model_ratio(
+    model_data["Stockholders_Equity"],
+    model_data["Total_Liabilities"]
+)
+
+model_data["Altman_Z"] = (
+    6.56 * x1
+    + 3.26 * x2
+    + 6.72 * x3
+    + 1.05 * x4
+)
+
+model_data["Distress_Zone"] = np.select(
+    [
+        model_data["Altman_Z"].isna(),
+        model_data["Altman_Z"] < 1.1,
+        model_data["Altman_Z"] <= 2.6
+    ],
+    [
+        "Insufficient data",
+        "Distress zone",
+        "Grey zone"
+    ],
+    default="Safe zone"
+)
+
+# PIOTROSKI FUNDAMENTAL SIGNALS
+
+group = model_data.groupby("Ticker")
+
+previous_date = group["Fiscal_End"].shift(1)
+
+annual_gap = (
+    model_data["Fiscal_End"] - previous_date
+).dt.days.between(330, 400)
+
+opening_assets = group["Total_Assets"].shift(1)
+
+average_assets = (
+    model_data["Total_Assets"] + opening_assets
+) / 2
+
+model_data["F_ROA"] = model_ratio(
+    model_data["Net_Income"], opening_assets
+).where(annual_gap)
+
+model_data["F_CFO"] = model_ratio(
+    model_data["Operating_Cash_Flow"],
+    opening_assets
+).where(annual_gap)
+
+model_data["F_Leverage"] = model_ratio(
+    model_data["Total_Debt"], average_assets
+).where(annual_gap)
+
+model_data["F_Liquidity"] = model_ratio(
+    model_data["Current_Assets"],
+    model_data["Current_Liabilities"]
+)
+
+model_data["F_Margin"] = model_ratio(
+    model_data["Gross_Profit"],
+    model_data["Revenue"]
+)
+
+model_data["F_Turnover"] = model_ratio(
+    model_data["Revenue"], opening_assets
+).where(annual_gap)
+
+def signal(a, b, greater=True):
+    valid = a.notna() & b.notna()
+    result = a.gt(b) if greater else a.lt(b)
+    return result.astype(float).where(valid)
+
+zero = pd.Series(0.0, index=model_data.index)
+
+signals = pd.DataFrame(index=model_data.index)
+
+signals["Positive ROA"] = signal(
+    model_data["F_ROA"], zero
+)
+
+signals["Positive operating cash flow"] = signal(
+    model_data["F_CFO"], zero
+)
+
+signals["Improving ROA"] = signal(
+    model_data["F_ROA"],
+    group["F_ROA"].shift(1)
+).where(annual_gap)
+
+signals["Cash flow exceeds earnings"] = signal(
+    model_data["F_CFO"],
+    model_data["F_ROA"]
+)
+
+signals["Declining total debt ratio"] = signal(
+    model_data["F_Leverage"],
+    group["F_Leverage"].shift(1),
+    greater=False
+).where(annual_gap)
+
+signals["Improving liquidity"] = signal(
+    model_data["F_Liquidity"],
+    group["F_Liquidity"].shift(1)
+).where(annual_gap)
+
+signals["Improving gross margin"] = signal(
+    model_data["F_Margin"],
+    group["F_Margin"].shift(1)
+).where(annual_gap)
+
+signals["Improving asset turnover"] = signal(
+    model_data["F_Turnover"],
+    group["F_Turnover"].shift(1)
+).where(annual_gap)
+
+model_data["Available_Signals"] = (
+    signals.notna().sum(axis=1)
+)
+
+model_data["Fundamental_Score"] = (
+    signals.sum(axis=1, min_count=8)
+)
+
+# LATEST COMPANY RESULTS
+
+models = model_data.groupby("Ticker").tail(1).copy()
+
+names = df[
+    ["Ticker", "Company", "Industry"]
+].drop_duplicates("Ticker")
+
+models = models.drop(
+    columns=["Company", "Industry"],
+    errors="ignore"
+).merge(names, on="Ticker", how="left")
+
+models = models[
+    models["Industry"].isin(selected)
+]
+
+a, b, c = st.columns(3)
+
+a.metric(
+    "Altman Z'' Coverage",
+    int(models["Altman_Z"].notna().sum())
+)
+
+b.metric(
+    "Distress Zone Tickers",
+    int((models["Distress_Zone"] == "Distress zone").sum())
+)
+
+c.metric(
+    "Complete Fundamental Scores",
+    int(models["Fundamental_Score"].notna().sum())
+)
+
+model_choice = st.selectbox(
+    "Select analytical model",
+    [
+        "Altman Z'' Score",
+        "Modified Fundamental Score"
+    ],
+    key="mv_distress_model"
+)
+
+if model_choice == "Altman Z'' Score":
+    metric = "Altman_Z"
+    ascending = True
+else:
+    metric = "Fundamental_Score"
+    ascending = False
+
+results = models.sort_values(
+    metric,
+    ascending=ascending,
+    na_position="last"
+)
+
+show_available = st.checkbox(
+    "Show complete model results only",
+    value=True,
+    key="mv_model_available"
+)
+
+if show_available:
+    results = results[results[metric].notna()]
+
+columns = [
+    "Ticker", "Company", "Industry",
+    "Fiscal_End", "Altman_Z",
+    "Distress_Zone", "Fundamental_Score",
+    "Available_Signals"
+]
+
+st.dataframe(
+    results[columns].style.format({
+        "Altman_Z": "{:.2f}",
+        "Fundamental_Score": "{:.0f}",
+        "Fiscal_End": "{:%Y-%m-%d}"
+    }, na_rep="N/A"),
+    use_container_width=True,
+    hide_index=True
+)
+
+chart_data = results[
+    ["Ticker", metric]
+].dropna().head(15)
+
+if not chart_data.empty:
+
+    chart = alt.Chart(chart_data).mark_bar(
+        color="#416F76",
+        cornerRadiusEnd=4
+    ).encode(
+        x=alt.X(
+            field=metric,
+            type="quantitative",
+            title=model_choice
+        ),
+        y=alt.Y(
+            "Ticker:N",
+            sort="x" if ascending else "-x",
+            title=None
+        ),
+        tooltip=[
+            "Ticker:N",
+            alt.Tooltip(
+                field=metric,
+                type="quantitative",
+                format=".2f"
+            )
+        ]
+    ).properties(height=380)
+
+    st.altair_chart(
+        mv_chart(chart),
+        use_container_width=True,
+        theme=None
+    )
+
+with st.expander("Model methodology and limitations"):
+
+    st.markdown("""
+    **Altman Z''-score**
+
+    Z'' = 6.56 X1 + 3.26 X2 + 6.72 X3 + 1.05 X4
+
+    - X1: Working capital / total assets
+    - X2: Retained earnings / total assets
+    - X3: EBIT / total assets
+    - X4: Book equity / total liabilities
+
+    Interpretation:
+
+    - Below 1.1: Distress zone
+    - 1.1 to 2.6: Grey zone
+    - Above 2.6: Safe zone
+
+    These classifications are screening indicators,
+    not bankruptcy probabilities.
+
+    **Modified Fundamental Score (0–8)**
+
+    Inspired by the Piotroski F-score, this model
+    examines eight profitability, liquidity,
+    leverage and operating efficiency signals.
+
+    The equity issuance signal is omitted because
+    verified historical issuance data is unavailable.
+    Total debt is used as a leverage proxy.
+
+    This is therefore not the original nine-point
+    Piotroski F-score.
+
+    **Limitations**
+
+    Missing inputs are not treated as zero.
+    Complete scores require all model inputs.
+    Healthcare and biotechnology business models
+    may differ from the populations used to
+    develop these models.
+
+    These models are supplemental research tools
+    and do not alter the existing composite score.
+    """)
+
+st.download_button(
+    "Download Financial Model Results",
+    results[columns].to_csv(index=False),
+    "medivalue_financial_models.csv",
+    "text/csv",
+    key="mv_model_download"
+)

@@ -1666,3 +1666,1101 @@ st.download_button(
     "text/csv",
     key="mv_model_download"
 )
+
+# ==================================================
+# MEDIVALUE - ADVANCED BACKTEST VALIDATION
+# ==================================================
+
+st.divider()
+st.header("Advanced Backtesting & Sensitivity Analysis")
+
+st.caption(
+    "Evaluate the historical effectiveness, robustness "
+    "and limitations of MediValue's financial risk model."
+)
+
+validation_path = BASE / "medivalue_expanded_backtest.csv"
+
+if validation_path.exists():
+
+    validation = pd.read_csv(validation_path)
+
+    period = st.radio(
+        "Investment holding period",
+        [3, 6, 12],
+        index=1,
+        horizontal=True,
+        format_func=lambda x: f"{x} months",
+        key="validation_period"
+    )
+
+    benchmark_choice = st.selectbox(
+        "Comparison benchmark",
+        ["XLV", "SPY"],
+        key="validation_benchmark"
+    )
+
+    treatment = st.selectbox(
+        "Treatment of extreme returns",
+        [
+            "Include all observations",
+            "Exclude bottom and top 1%",
+            "Exclude bottom and top 5%"
+        ],
+        key="validation_outliers"
+    )
+
+    excess = f"Excess_Return_{benchmark_choice}"
+    benchmark_return = f"{benchmark_choice}_Return"
+
+    sample = validation[
+        validation["Holding_Period"] == period
+    ].copy()
+
+    for column in [
+        "Future_Return", "Risk_Score",
+        excess, benchmark_return
+    ]:
+        sample[column] = pd.to_numeric(
+            sample[column], errors="coerce"
+        )
+
+    sample = sample.replace(
+        [np.inf, -np.inf], np.nan
+    )
+
+    sample = sample.dropna(
+        subset=[
+            "Future_Return", "Risk_Score",
+            excess, benchmark_return, "Risk_Group"
+        ]
+    )
+
+    original_sample = sample.copy()
+
+    if treatment != "Include all observations":
+
+        cutoff = (
+            0.01 if treatment ==
+            "Exclude bottom and top 1%"
+            else 0.05
+        )
+
+        lower = sample["Future_Return"].quantile(cutoff)
+        upper = sample["Future_Return"].quantile(1-cutoff)
+
+        sample = sample[
+            sample["Future_Return"].between(lower, upper)
+        ].copy()
+
+    if sample.empty:
+
+        st.warning("Insufficient historical observations.")
+
+    else:
+
+        sample["Outperformed"] = sample[excess] > 0
+        sample["Positive_Return"] = sample["Future_Return"] > 0
+
+        correlation = sample[
+            ["Risk_Score", excess]
+        ].corr(method="spearman").iloc[0, 1]
+
+        # ------------------------------------------
+        # PERFORMANCE METRICS
+        # ------------------------------------------
+
+        st.subheader("Historical Model Performance")
+
+        a, b, c, d = st.columns(4)
+
+        a.metric(
+            "Observations",
+            f"{len(sample):,}"
+        )
+
+        b.metric(
+            "Unique Tickers",
+            sample["Ticker"].nunique()
+        )
+
+        c.metric(
+            "Benchmark Outperformance",
+            f"{sample['Outperformed'].mean():.1%}"
+        )
+
+        d.metric(
+            "Rank Correlation",
+            f"{correlation:.3f}"
+            if pd.notna(correlation) else "N/A"
+        )
+
+        # ------------------------------------------
+        # RISK GROUP ANALYSIS
+        # ------------------------------------------
+
+        st.subheader("Risk Group Performance")
+
+        performance = sample.groupby("Risk_Group").agg(
+            Observations=("Ticker", "size"),
+            Unique_Tickers=("Ticker", "nunique"),
+            Mean_Return=("Future_Return", "mean"),
+            Median_Return=("Future_Return", "median"),
+            Mean_Excess_Return=(excess, "mean"),
+            Median_Excess_Return=(excess, "median"),
+            Outperformance_Rate=("Outperformed", "mean"),
+            Positive_Return_Rate=("Positive_Return", "mean"),
+            Return_Dispersion=("Future_Return", "std"),
+            Lower_Quartile=(
+                "Future_Return",
+                lambda x: x.quantile(0.25)
+            ),
+            Upper_Quartile=(
+                "Future_Return",
+                lambda x: x.quantile(0.75)
+            )
+        ).reindex([
+            "Lower Risk",
+            "Moderate Risk",
+            "High Risk"
+        ])
+
+        percentage_columns = [
+            "Mean_Return",
+            "Median_Return",
+            "Mean_Excess_Return",
+            "Median_Excess_Return",
+            "Outperformance_Rate",
+            "Positive_Return_Rate",
+            "Return_Dispersion",
+            "Lower_Quartile",
+            "Upper_Quartile"
+        ]
+
+        formatting = {
+            col: "{:.2%}"
+            for col in percentage_columns
+        }
+
+        formatting.update({
+            "Observations": "{:.0f}",
+            "Unique_Tickers": "{:.0f}"
+        })
+
+        st.dataframe(
+            performance.style.format(
+                formatting, na_rep="N/A"
+            ),
+            use_container_width=True
+        )
+
+        # ------------------------------------------
+        # BENCHMARK OUTPERFORMANCE CHART
+        # ------------------------------------------
+
+        st.subheader("Benchmark Outperformance Rate")
+
+        chart_data = performance.reset_index()
+
+        chart = alt.Chart(chart_data).mark_bar(
+            cornerRadiusEnd=4,
+            size=42
+        ).encode(
+            x=alt.X(
+                "Risk_Group:N",
+                sort=[
+                    "Lower Risk",
+                    "Moderate Risk",
+                    "High Risk"
+                ],
+                title=None,
+                axis=alt.Axis(labelAngle=0)
+            ),
+            y=alt.Y(
+                "Outperformance_Rate:Q",
+                title="Benchmark outperformance",
+                axis=alt.Axis(format=".0%"),
+                scale=alt.Scale(domain=[0, 1])
+            ),
+            color=alt.Color(
+                "Risk_Group:N",
+                scale=alt.Scale(
+                    domain=[
+                        "Lower Risk",
+                        "Moderate Risk",
+                        "High Risk"
+                    ],
+                    range=[
+                        "#8298AC",
+                        "#416F76",
+                        "#233F58"
+                    ]
+                ),
+                legend=None
+            ),
+            tooltip=[
+                "Risk_Group:N",
+                alt.Tooltip(
+                    "Outperformance_Rate:Q",
+                    format=".1%"
+                ),
+                "Observations:Q"
+            ]
+        ).properties(height=300)
+
+        st.altair_chart(
+            mv_chart(chart),
+            use_container_width=True,
+            theme=None
+        )
+
+        # ------------------------------------------
+        # RETURN DISTRIBUTION
+        # ------------------------------------------
+
+        st.subheader("Historical Return Distribution")
+
+        distribution = alt.Chart(sample).mark_boxplot(
+            extent=1.5,
+            size=45
+        ).encode(
+            x=alt.X(
+                "Risk_Group:N",
+                sort=[
+                    "Lower Risk",
+                    "Moderate Risk",
+                    "High Risk"
+                ],
+                title=None,
+                axis=alt.Axis(labelAngle=0)
+            ),
+            y=alt.Y(
+                "Future_Return:Q",
+                title="Subsequent return",
+                axis=alt.Axis(format=".0%")
+            ),
+            color=alt.Color(
+                "Risk_Group:N",
+                scale=alt.Scale(
+                    domain=[
+                        "Lower Risk",
+                        "Moderate Risk",
+                        "High Risk"
+                    ],
+                    range=[
+                        "#8298AC",
+                        "#416F76",
+                        "#233F58"
+                    ]
+                ),
+                legend=None
+            )
+        ).properties(height=350)
+
+        st.altair_chart(
+            mv_chart(distribution),
+            use_container_width=True,
+            theme=None
+        )
+
+        st.caption(
+            "Boxes represent the middle 50% of returns. "
+            "The central line represents the median. "
+            "Points beyond the whiskers represent "
+            "potential outliers."
+        )
+
+        # ------------------------------------------
+        # RISK GROUP PERFORMANCE SPREAD
+        # ------------------------------------------
+
+        st.subheader("Risk Group Performance Spread")
+
+        low = performance.loc[
+            "Lower Risk", "Median_Return"
+        ]
+
+        high = performance.loc[
+            "High Risk", "Median_Return"
+        ]
+
+        spread = low - high
+
+        a, b, c = st.columns(3)
+
+        a.metric(
+            "Lower Risk Median",
+            f"{low:.2%}" if pd.notna(low) else "N/A"
+        )
+
+        b.metric(
+            "High Risk Median",
+            f"{high:.2%}" if pd.notna(high) else "N/A"
+        )
+
+        c.metric(
+            "Median Return Spread",
+            f"{spread*100:.2f} pp"
+            if pd.notna(spread) else "N/A"
+        )
+
+        st.caption(
+            "Spread = lower-risk median return minus "
+            "high-risk median return. This is a descriptive "
+            "comparison, not a simulated trading strategy."
+        )
+
+        # ------------------------------------------
+        # AUTOMATED MODEL INTERPRETATION
+        # ------------------------------------------
+
+        st.subheader("Quantitative Model Interpretation")
+
+        if pd.isna(correlation):
+
+            st.info(
+                "Insufficient observations to evaluate "
+                "the predictive relationship."
+            )
+
+        elif correlation < -0.10:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}. Higher financial risk "
+                "scores were associated with weaker "
+                "subsequent benchmark-relative returns. "
+                "The direction supports the screening "
+                "hypothesis, but further validation "
+                "is required."
+            )
+
+        elif correlation > 0.10:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}. Higher financial risk "
+                "scores were associated with stronger "
+                "subsequent benchmark-relative returns. "
+                "This contradicts the intended screening "
+                "hypothesis for the selected sample."
+            )
+
+        else:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}, indicating little "
+                "monotonic association between financial "
+                "risk scores and subsequent relative "
+                "returns. Predictive effectiveness "
+                "has not been established."
+            )
+
+        if pd.notna(spread):
+
+            if spread > 0:
+
+                st.write(
+                    f"Lower-risk observations achieved a "
+                    f"median return {spread*100:.2f} "
+                    "percentage points higher than "
+                    "high-risk observations."
+                )
+
+            elif spread < 0:
+
+                st.write(
+                    f"High-risk observations achieved a "
+                    f"median return {abs(spread)*100:.2f} "
+                    "percentage points higher than "
+                    "lower-risk observations."
+                )
+
+            else:
+
+                st.write(
+                    "The two risk groups had identical "
+                    "median returns."
+                )
+
+        # ------------------------------------------
+        # SENSITIVITY ANALYSIS
+        # ------------------------------------------
+
+        st.subheader("Outlier Sensitivity Analysis")
+
+        sensitivity_results = []
+
+        for cutoff in [0, 0.01, 0.05]:
+
+            test = original_sample.copy()
+
+            if cutoff > 0:
+
+                lower = test["Future_Return"].quantile(
+                    cutoff
+                )
+
+                upper = test["Future_Return"].quantile(
+                    1-cutoff
+                )
+
+                test = test[
+                    test["Future_Return"].between(
+                        lower, upper
+                    )
+                ]
+
+            corr = test[
+                ["Risk_Score", excess]
+            ].corr(method="spearman").iloc[0, 1]
+
+            sensitivity_results.append({
+                "Treatment": (
+                    "Full sample" if cutoff == 0
+                    else f"Trim {cutoff:.0%} from each tail"
+                ),
+                "Observations": len(test),
+                "Mean Return": test["Future_Return"].mean(),
+                "Median Return": test["Future_Return"].median(),
+                "Mean Excess Return": test[excess].mean(),
+                "Spearman Correlation": corr
+            })
+
+        sensitivity = pd.DataFrame(
+            sensitivity_results
+        )
+
+        st.dataframe(
+            sensitivity.style.format({
+                "Mean Return": "{:.2%}",
+                "Median Return": "{:.2%}",
+                "Mean Excess Return": "{:.2%}",
+                "Spearman Correlation": "{:.3f}"
+            }, na_rep="N/A"),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.caption(
+            "Sensitivity analysis examines whether "
+            "conclusions change when extreme realized "
+            "returns are excluded. Trimming is an "
+            "ex-post diagnostic, not a tradable rule."
+        )
+
+        # ------------------------------------------
+        # METHODOLOGY
+        # ------------------------------------------
+
+        with st.expander(
+            "Advanced Backtesting Methodology"
+        ):
+
+            st.markdown("""
+            **Spearman rank correlation**
+
+            Measures the direction and strength of a
+            monotonic relationship between historical
+            risk scores and subsequent excess returns.
+
+            **Benchmark outperformance rate**
+
+            Number of observations with positive excess
+            returns divided by total valid observations.
+
+            **Median return spread**
+
+            Lower-risk median return minus high-risk
+            median return.
+
+            **Sensitivity analysis**
+
+            Compares the full historical sample with
+            samples excluding the most extreme 1%
+            and 5% of observations from each tail.
+
+            **Research limitations**
+
+            - Historical financial availability dates
+              are estimated using a 120-day delay.
+            - Survivorship and selection bias may exist.
+            - Financial statements may be restated.
+            - Repeated company observations are not
+              statistically independent.
+            - Transaction costs, borrowing costs and
+              currency adjustments are not included.
+            - The historical model does not replicate
+              the complete current composite score.
+            - Newly added financial models and tickers
+              have not been independently backtested.
+            - Correlation interpretation thresholds
+              are descriptive, not significance tests.
+            - Historical associations do not establish
+              future predictive effectiveness.
+
+            Results are intended for educational
+            quantitative financial research.
+            """)
+
+        st.download_button(
+            "Download Advanced Backtest Results",
+            sample.to_csv(index=False),
+            "medivalue_validation_results.csv",
+            "text/csv",
+            key="validation_download"
+        )
+
+else:
+
+    st.info("Historical backtesting dataset unavailable.")
+
+# ==================================================
+# MEDIVALUE - ADVANCED BACKTEST VALIDATION
+# ==================================================
+
+st.divider()
+st.header("Advanced Backtesting & Sensitivity Analysis")
+
+st.caption(
+    "Evaluate the historical effectiveness, robustness "
+    "and limitations of MediValue's financial risk model."
+)
+
+validation_path = BASE / "medivalue_expanded_backtest.csv"
+
+if validation_path.exists():
+
+    validation = pd.read_csv(validation_path)
+
+    period = st.radio(
+        "Investment holding period",
+        [3, 6, 12],
+        index=1,
+        horizontal=True,
+        format_func=lambda x: f"{x} months",
+        key="validation_period"
+    )
+
+    benchmark_choice = st.selectbox(
+        "Comparison benchmark",
+        ["XLV", "SPY"],
+        key="validation_benchmark"
+    )
+
+    treatment = st.selectbox(
+        "Treatment of extreme returns",
+        [
+            "Include all observations",
+            "Exclude bottom and top 1%",
+            "Exclude bottom and top 5%"
+        ],
+        key="validation_outliers"
+    )
+
+    excess = f"Excess_Return_{benchmark_choice}"
+    benchmark_return = f"{benchmark_choice}_Return"
+
+    sample = validation[
+        validation["Holding_Period"] == period
+    ].copy()
+
+    for column in [
+        "Future_Return", "Risk_Score",
+        excess, benchmark_return
+    ]:
+        sample[column] = pd.to_numeric(
+            sample[column], errors="coerce"
+        )
+
+    sample = sample.replace(
+        [np.inf, -np.inf], np.nan
+    )
+
+    sample = sample.dropna(
+        subset=[
+            "Future_Return", "Risk_Score",
+            excess, benchmark_return, "Risk_Group"
+        ]
+    )
+
+    original_sample = sample.copy()
+
+    if treatment != "Include all observations":
+
+        cutoff = (
+            0.01 if treatment ==
+            "Exclude bottom and top 1%"
+            else 0.05
+        )
+
+        lower = sample["Future_Return"].quantile(cutoff)
+        upper = sample["Future_Return"].quantile(1-cutoff)
+
+        sample = sample[
+            sample["Future_Return"].between(lower, upper)
+        ].copy()
+
+    if sample.empty:
+
+        st.warning("Insufficient historical observations.")
+
+    else:
+
+        sample["Outperformed"] = sample[excess] > 0
+        sample["Positive_Return"] = sample["Future_Return"] > 0
+
+        correlation = sample[
+            ["Risk_Score", excess]
+        ].corr(method="spearman").iloc[0, 1]
+
+        # ------------------------------------------
+        # PERFORMANCE METRICS
+        # ------------------------------------------
+
+        st.subheader("Historical Model Performance")
+
+        a, b, c, d = st.columns(4)
+
+        a.metric(
+            "Observations",
+            f"{len(sample):,}"
+        )
+
+        b.metric(
+            "Unique Tickers",
+            sample["Ticker"].nunique()
+        )
+
+        c.metric(
+            "Benchmark Outperformance",
+            f"{sample['Outperformed'].mean():.1%}"
+        )
+
+        d.metric(
+            "Rank Correlation",
+            f"{correlation:.3f}"
+            if pd.notna(correlation) else "N/A"
+        )
+
+        # ------------------------------------------
+        # RISK GROUP ANALYSIS
+        # ------------------------------------------
+
+        st.subheader("Risk Group Performance")
+
+        performance = sample.groupby("Risk_Group").agg(
+            Observations=("Ticker", "size"),
+            Unique_Tickers=("Ticker", "nunique"),
+            Mean_Return=("Future_Return", "mean"),
+            Median_Return=("Future_Return", "median"),
+            Mean_Excess_Return=(excess, "mean"),
+            Median_Excess_Return=(excess, "median"),
+            Outperformance_Rate=("Outperformed", "mean"),
+            Positive_Return_Rate=("Positive_Return", "mean"),
+            Return_Dispersion=("Future_Return", "std"),
+            Lower_Quartile=(
+                "Future_Return",
+                lambda x: x.quantile(0.25)
+            ),
+            Upper_Quartile=(
+                "Future_Return",
+                lambda x: x.quantile(0.75)
+            )
+        ).reindex([
+            "Lower Risk",
+            "Moderate Risk",
+            "High Risk"
+        ])
+
+        percentage_columns = [
+            "Mean_Return",
+            "Median_Return",
+            "Mean_Excess_Return",
+            "Median_Excess_Return",
+            "Outperformance_Rate",
+            "Positive_Return_Rate",
+            "Return_Dispersion",
+            "Lower_Quartile",
+            "Upper_Quartile"
+        ]
+
+        formatting = {
+            col: "{:.2%}"
+            for col in percentage_columns
+        }
+
+        formatting.update({
+            "Observations": "{:.0f}",
+            "Unique_Tickers": "{:.0f}"
+        })
+
+        st.dataframe(
+            performance.style.format(
+                formatting, na_rep="N/A"
+            ),
+            use_container_width=True
+        )
+
+        # ------------------------------------------
+        # BENCHMARK OUTPERFORMANCE CHART
+        # ------------------------------------------
+
+        st.subheader("Benchmark Outperformance Rate")
+
+        chart_data = performance.reset_index()
+
+        chart = alt.Chart(chart_data).mark_bar(
+            cornerRadiusEnd=4,
+            size=42
+        ).encode(
+            x=alt.X(
+                "Risk_Group:N",
+                sort=[
+                    "Lower Risk",
+                    "Moderate Risk",
+                    "High Risk"
+                ],
+                title=None,
+                axis=alt.Axis(labelAngle=0)
+            ),
+            y=alt.Y(
+                "Outperformance_Rate:Q",
+                title="Benchmark outperformance",
+                axis=alt.Axis(format=".0%"),
+                scale=alt.Scale(domain=[0, 1])
+            ),
+            color=alt.Color(
+                "Risk_Group:N",
+                scale=alt.Scale(
+                    domain=[
+                        "Lower Risk",
+                        "Moderate Risk",
+                        "High Risk"
+                    ],
+                    range=[
+                        "#8298AC",
+                        "#416F76",
+                        "#233F58"
+                    ]
+                ),
+                legend=None
+            ),
+            tooltip=[
+                "Risk_Group:N",
+                alt.Tooltip(
+                    "Outperformance_Rate:Q",
+                    format=".1%"
+                ),
+                "Observations:Q"
+            ]
+        ).properties(height=300)
+
+        st.altair_chart(
+            mv_chart(chart),
+            use_container_width=True,
+            theme=None
+        )
+
+        # ------------------------------------------
+        # RETURN DISTRIBUTION
+        # ------------------------------------------
+
+        st.subheader("Historical Return Distribution")
+
+        distribution = alt.Chart(sample).mark_boxplot(
+            extent=1.5,
+            size=45
+        ).encode(
+            x=alt.X(
+                "Risk_Group:N",
+                sort=[
+                    "Lower Risk",
+                    "Moderate Risk",
+                    "High Risk"
+                ],
+                title=None,
+                axis=alt.Axis(labelAngle=0)
+            ),
+            y=alt.Y(
+                "Future_Return:Q",
+                title="Subsequent return",
+                axis=alt.Axis(format=".0%")
+            ),
+            color=alt.Color(
+                "Risk_Group:N",
+                scale=alt.Scale(
+                    domain=[
+                        "Lower Risk",
+                        "Moderate Risk",
+                        "High Risk"
+                    ],
+                    range=[
+                        "#8298AC",
+                        "#416F76",
+                        "#233F58"
+                    ]
+                ),
+                legend=None
+            )
+        ).properties(height=350)
+
+        st.altair_chart(
+            mv_chart(distribution),
+            use_container_width=True,
+            theme=None
+        )
+
+        st.caption(
+            "Boxes represent the middle 50% of returns. "
+            "The central line represents the median. "
+            "Points beyond the whiskers represent "
+            "potential outliers."
+        )
+
+        # ------------------------------------------
+        # RISK GROUP PERFORMANCE SPREAD
+        # ------------------------------------------
+
+        st.subheader("Risk Group Performance Spread")
+
+        low = performance.loc[
+            "Lower Risk", "Median_Return"
+        ]
+
+        high = performance.loc[
+            "High Risk", "Median_Return"
+        ]
+
+        spread = low - high
+
+        a, b, c = st.columns(3)
+
+        a.metric(
+            "Lower Risk Median",
+            f"{low:.2%}" if pd.notna(low) else "N/A"
+        )
+
+        b.metric(
+            "High Risk Median",
+            f"{high:.2%}" if pd.notna(high) else "N/A"
+        )
+
+        c.metric(
+            "Median Return Spread",
+            f"{spread*100:.2f} pp"
+            if pd.notna(spread) else "N/A"
+        )
+
+        st.caption(
+            "Spread = lower-risk median return minus "
+            "high-risk median return. This is a descriptive "
+            "comparison, not a simulated trading strategy."
+        )
+
+        # ------------------------------------------
+        # AUTOMATED MODEL INTERPRETATION
+        # ------------------------------------------
+
+        st.subheader("Quantitative Model Interpretation")
+
+        if pd.isna(correlation):
+
+            st.info(
+                "Insufficient observations to evaluate "
+                "the predictive relationship."
+            )
+
+        elif correlation < -0.10:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}. Higher financial risk "
+                "scores were associated with weaker "
+                "subsequent benchmark-relative returns. "
+                "The direction supports the screening "
+                "hypothesis, but further validation "
+                "is required."
+            )
+
+        elif correlation > 0.10:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}. Higher financial risk "
+                "scores were associated with stronger "
+                "subsequent benchmark-relative returns. "
+                "This contradicts the intended screening "
+                "hypothesis for the selected sample."
+            )
+
+        else:
+
+            st.info(
+                f"The Spearman correlation is "
+                f"{correlation:.3f}, indicating little "
+                "monotonic association between financial "
+                "risk scores and subsequent relative "
+                "returns. Predictive effectiveness "
+                "has not been established."
+            )
+
+        if pd.notna(spread):
+
+            if spread > 0:
+
+                st.write(
+                    f"Lower-risk observations achieved a "
+                    f"median return {spread*100:.2f} "
+                    "percentage points higher than "
+                    "high-risk observations."
+                )
+
+            elif spread < 0:
+
+                st.write(
+                    f"High-risk observations achieved a "
+                    f"median return {abs(spread)*100:.2f} "
+                    "percentage points higher than "
+                    "lower-risk observations."
+                )
+
+            else:
+
+                st.write(
+                    "The two risk groups had identical "
+                    "median returns."
+                )
+
+        # ------------------------------------------
+        # SENSITIVITY ANALYSIS
+        # ------------------------------------------
+
+        st.subheader("Outlier Sensitivity Analysis")
+
+        sensitivity_results = []
+
+        for cutoff in [0, 0.01, 0.05]:
+
+            test = original_sample.copy()
+
+            if cutoff > 0:
+
+                lower = test["Future_Return"].quantile(
+                    cutoff
+                )
+
+                upper = test["Future_Return"].quantile(
+                    1-cutoff
+                )
+
+                test = test[
+                    test["Future_Return"].between(
+                        lower, upper
+                    )
+                ]
+
+            corr = test[
+                ["Risk_Score", excess]
+            ].corr(method="spearman").iloc[0, 1]
+
+            sensitivity_results.append({
+                "Treatment": (
+                    "Full sample" if cutoff == 0
+                    else f"Trim {cutoff:.0%} from each tail"
+                ),
+                "Observations": len(test),
+                "Mean Return": test["Future_Return"].mean(),
+                "Median Return": test["Future_Return"].median(),
+                "Mean Excess Return": test[excess].mean(),
+                "Spearman Correlation": corr
+            })
+
+        sensitivity = pd.DataFrame(
+            sensitivity_results
+        )
+
+        st.dataframe(
+            sensitivity.style.format({
+                "Mean Return": "{:.2%}",
+                "Median Return": "{:.2%}",
+                "Mean Excess Return": "{:.2%}",
+                "Spearman Correlation": "{:.3f}"
+            }, na_rep="N/A"),
+            use_container_width=True,
+            hide_index=True
+        )
+
+        st.caption(
+            "Sensitivity analysis examines whether "
+            "conclusions change when extreme realized "
+            "returns are excluded. Trimming is an "
+            "ex-post diagnostic, not a tradable rule."
+        )
+
+        # ------------------------------------------
+        # METHODOLOGY
+        # ------------------------------------------
+
+        with st.expander(
+            "Advanced Backtesting Methodology"
+        ):
+
+            st.markdown("""
+            **Spearman rank correlation**
+
+            Measures the direction and strength of a
+            monotonic relationship between historical
+            risk scores and subsequent excess returns.
+
+            **Benchmark outperformance rate**
+
+            Number of observations with positive excess
+            returns divided by total valid observations.
+
+            **Median return spread**
+
+            Lower-risk median return minus high-risk
+            median return.
+
+            **Sensitivity analysis**
+
+            Compares the full historical sample with
+            samples excluding the most extreme 1%
+            and 5% of observations from each tail.
+
+            **Research limitations**
+
+            - Historical financial availability dates
+              are estimated using a 120-day delay.
+            - Survivorship and selection bias may exist.
+            - Financial statements may be restated.
+            - Repeated company observations are not
+              statistically independent.
+            - Transaction costs, borrowing costs and
+              currency adjustments are not included.
+            - The historical model does not replicate
+              the complete current composite score.
+            - Newly added financial models and tickers
+              have not been independently backtested.
+            - Correlation interpretation thresholds
+              are descriptive, not significance tests.
+            - Historical associations do not establish
+              future predictive effectiveness.
+
+            Results are intended for educational
+            quantitative financial research.
+            """)
+
+        st.download_button(
+            "Download Advanced Backtest Results",
+            sample.to_csv(index=False),
+            "medivalue_validation_results.csv",
+            "text/csv",
+            key="validation_download"
+        )
+
+else:
+
+    st.info("Historical backtesting dataset unavailable.")

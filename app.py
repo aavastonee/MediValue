@@ -2215,3 +2215,73 @@ if validation_path.exists():
 else:
 
     st.info("Historical backtesting dataset unavailable.")
+
+# ==================================================
+# MEDIVALUE - SIDEBAR NAVIGATION
+# ==================================================
+
+st.sidebar.markdown("""
+<style>
+.mv-nav a {
+    display: block;
+    padding: 10px 12px;
+    margin: 5px 0;
+    border-radius: 7px;
+    color: #233F58 !important;
+    background: #F5F8FA;
+    text-decoration: none !important;
+    font-size: 14px;
+    font-weight: 500;
+    border: 1px solid #C7D5DD;
+}
+.mv-nav a:hover {
+    background: #416F76;
+    color: white !important;
+}
+</style>
+""", unsafe_allow_html=True)
+
+st.sidebar.divider()
+st.sidebar.header("Dashboard Navigation")
+
+with st.sidebar.expander("Overview & Company Research", expanded=True):
+    st.markdown("""
+    <div class="mv-nav">
+    <a href="#medivalue">Dashboard Overview</a>
+    <a href="#potential-sell-risk-candidates">Risk Rankings</a>
+    <a href="#investigate-a-company">Company Research</a>
+    <a href="#compare-companies">Company Comparison</a>
+    <a href="#healthcare-company-explorer">Company Directory</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+with st.sidebar.expander("Financial Analysis"):
+    st.markdown("""
+    <div class="mv-nav">
+    <a href="#advanced-financial-ratios">Advanced Ratios</a>
+    <a href="#advanced-multi-factor-screener">Multi-Factor Screener</a>
+    <a href="#financial-distress-and-fundamental-strength">Financial Distress Models</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+with st.sidebar.expander("Backtesting & Validation"):
+    st.markdown("""
+    <div class="mv-nav">
+    <a href="#historical-backtesting-and-model-validation">Historical Backtesting</a>
+    <a href="#advanced-backtesting-and-sensitivity-analysis">Advanced Backtesting</a>
+    <a href="#outlier-sensitivity-analysis">Sensitivity Analysis</a>
+    <a href="#quantitative-model-interpretation">Model Interpretation</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+with st.sidebar.expander("Industry & Data Quality"):
+    st.markdown("""
+    <div class="mv-nav">
+    <a href="#financial-data-quality">Data Quality</a>
+    <a href="#healthcare-industry-overview">Industry Overview</a>
+    </div>
+    """, unsafe_allow_html=True)
+
+st.sidebar.divider()
+st.sidebar.caption("MEDIVALUE RESEARCH TERMINAL")
+st.sidebar.caption("Quantitative Healthcare Equity Analysis")
